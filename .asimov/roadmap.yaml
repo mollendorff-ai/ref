@@ -41,20 +41,15 @@ shipped:
   - version: "1.12.0"
     date: "2026-11-22"
     summary: "--proxy and REF_PROXY: pages and PDF downloads through an http, https or SOCKS5 proxy (ADR-007)"
+  - version: "1.13.0"
+    date: "2026-12-15"
+    summary: "serde-saphyr in place of the unmaintained serde_yaml (YAML_LIBRARY), serde_json 1.0.157 (RUSTSEC-2026-0649, 0650, 0659), RUST_LOG=debug in ref mcp, schema allows stale entries"
 
 upcoming:
   - summary: "Leftovers outside the code"
     goal: "LEFTOVERS"
     deliverables:
       - "Outside the repository: mollendorff.ai says Ref turns a page into 'clean JSON'; the repository's description (and the GitHub About, checked 2026-12-15) is 'Renders web pages and PDFs into compact JSON for LLM agents'"
-  - summary: "Replace serde_yaml 0.9, which is unmaintained, with a maintained YAML library"
-    goal: "YAML_LIBRARY"
-    deliverables:
-      - "serde_yaml 0.9 reads and writes references.yaml (init, scan, verify-refs, refresh-data, guard, schema); its author archived it in 2024 (noted in ADR-008)"
-      - "Choose a maintained fork with recent releases and no open advisory, checked on crates.io and in the RustSec database on the day; swap it in everywhere serde_yaml is used"
-      - "references.yaml files written by 1.12 still read, and files written after the swap read back the same: a round-trip test over a real file, including strings such as yes, no, on, 1.10 and text with a colon or #"
-      - "cargo audit clean; coverage stays 100%"
-      - "Model: Sonnet 5.5, medium effort: a contained swap with clear tests; the library choice is checked against crates.io and RustSec, not chosen from memory"
   - summary: "macOS check (manual, on the owner's Mac)"
     goal: "MACOS_CHECK"
     deliverables:
