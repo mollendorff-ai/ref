@@ -1,7 +1,7 @@
 # Möllendorff Ref - Reference verification toolkit
 # Build targets for optimized static binaries
 
-.PHONY: help build install install-release uninstall lint format test coverage clean pre-commit
+.PHONY: help build install install-release uninstall lint format test coverage length clean pre-commit
 .PHONY: build-linux build-linux-arm64 build-all
 .PHONY: release-linux release-linux-arm64 release-all
 
@@ -51,7 +51,7 @@ help:
 	@echo "  make release-all        - All release binaries"
 	@echo ""
 	@echo "Code Quality:"
-	@echo "  make lint / format / test / coverage / pre-commit"
+	@echo "  make lint / format / test / coverage / length / pre-commit"
 	@echo ""
 	@echo "  make clean              - Remove build artifacts"
 	@echo ""
@@ -138,7 +138,11 @@ test:
 coverage:
 	@cargo llvm-cov --fail-under-lines 100
 
-pre-commit: format lint test coverage
+# No source file over 1,500 lines (CLAUDE.md rule 4)
+length:
+	@find src -name '*.rs' -exec wc -l {} + | awk '$$2 != "total" && $$1 > 1500 {print; bad=1} END {exit bad}'
+
+pre-commit: format lint test coverage length
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # HOUSEKEEPING
