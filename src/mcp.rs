@@ -61,7 +61,7 @@ pub struct FetchParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct PdfParams {
-    /// PDF file paths inside the working directory, or http(s):// URLs
+    /// PDF file paths inside the server's folder (the working directory or --root), or http(s):// URLs
     pub files: Vec<String>,
 }
 
@@ -82,9 +82,9 @@ pub struct CheckLinksParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ScanParams {
-    /// File paths or glob patterns to scan for URLs (relative, inside the working directory)
+    /// File paths or glob patterns to scan for URLs (relative, inside the server's folder)
     pub files: Vec<String>,
-    /// Output file path inside the working directory (default: references.yaml)
+    /// Output file path inside the server's folder (default: references.yaml)
     pub output: Option<String>,
     /// Merge with existing file (default: true)
     pub merge: Option<bool>,
@@ -92,7 +92,7 @@ pub struct ScanParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct VerifyRefsParams {
-    /// Path to references.yaml inside the working directory
+    /// Path to references.yaml inside the server's folder
     pub file: String,
     /// Parallel browser tabs (default: 4)
     pub parallel: Option<usize>,
@@ -494,6 +494,13 @@ impl rmcp::handler::server::ServerHandler for RefMcpServer {
     }
 }
 
+/// The log filter: `RUST_LOG` when it is set and valid, else `info`.
+fn log_filter(rust_log: Option<&str>) -> tracing_subscriber::EnvFilter {
+    rust_log
+        .and_then(|value| tracing_subscriber::EnvFilter::try_new(value).ok())
+        .unwrap_or_else(|| tracing_subscriber::EnvFilter::new("info"))
+}
+
 /// Start the MCP server on stdio.
 ///
 /// `profile` is the `--profile` value its browsers run with (see [`crate::profile`]).
@@ -511,10 +518,7 @@ pub async fn run_mcp(
     // server in the same process (in tests) keeps the first one's logger.
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::from_default_env()
-                .add_directive("info".parse().unwrap_or_default()),
-        )
+        .with_env_filter(log_filter(std::env::var("RUST_LOG").ok().as_deref()))
         .with_ansi(false)
         .try_init();
     serve_mcp(
@@ -582,6 +586,27 @@ async fn serve_mcp(
 mod tests {
     use super::*;
     use rmcp::handler::server::ServerHandler;
+
+    #[test]
+    fn rust_log_sets_the_log_level_and_info_is_the_default() {
+        use tracing::Level;
+        let enabled = |rust_log, level| {
+            let subscriber = tracing_subscriber::fmt()
+                .with_env_filter(log_filter(rust_log))
+                .with_writer(std::io::sink)
+                .finish();
+            tracing::subscriber::with_default(subscriber, || match level {
+                Level::DEBUG => tracing::enabled!(Level::DEBUG),
+                _ => tracing::enabled!(Level::INFO),
+            })
+        };
+        // A bare level used to be replaced by the built-in `info` directive
+        assert!(enabled(Some("debug"), Level::DEBUG));
+        assert!(!enabled(None, Level::DEBUG));
+        assert!(enabled(None, Level::INFO));
+        assert!(!enabled(Some("=[not a filter"), Level::DEBUG));
+        assert!(enabled(Some("=[not a filter"), Level::INFO));
+    }
 
     #[test]
     fn test_fetch_params_minimal() {
@@ -705,7 +730,7 @@ mod tests {
                 files: vec![file.to_string()],
             };
             let err = server.ref_pdf(Parameters(params)).await.unwrap_err();
-            assert!(err.message.contains("working directory"), "{}", err.message);
+            assert!(err.message.contains("server's folder"), "{}", err.message);
         }
     }
 

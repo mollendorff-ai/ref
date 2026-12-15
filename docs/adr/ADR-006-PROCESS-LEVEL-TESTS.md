@@ -33,7 +33,7 @@ That choice stands for nearly every test; this ADR adds a thin layer on top of i
 ### 1. A few tests run ref as a process, inline
 
 An inline test in `src/cli.rs` starts the test program again as a child process, with an environment variable set that names the case to run.
-In the child, a test function sees the variable and calls `cli::main()` with the real standard input, output, error and signals.
+In the child, a test function sees the variable and calls `cli::real` with the real standard input, output, error and signals.
 Without the variable, that function does nothing, so a normal `cargo test` run is unaffected.
 The parent test builds the child's command line and standard input, and checks the child's standard output, standard error and exit code.
 

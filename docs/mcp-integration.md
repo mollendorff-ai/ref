@@ -94,7 +94,7 @@ Only `http` and `https` URLs are fetched.
 
 Render web pages via headless Chrome and return structured JSON.
 URLs in one call are fetched concurrently, up to `parallel` tabs.
-Each page reports `status`, `http` and, when content was cut, `"truncated": true`.
+Each page reports `status`, `http` when the server answered, and `"truncated": true` when content was cut.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -123,7 +123,7 @@ Extract text, tables, and headings from PDF files.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `files` | string[] | (required) | PDF paths inside the working directory, or http(s):// URLs |
+| `files` | string[] | (required) | PDF paths inside the workspace (the working directory, or `--root`), or http(s):// URLs |
 
 ```json
 {

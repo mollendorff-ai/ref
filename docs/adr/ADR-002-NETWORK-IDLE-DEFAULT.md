@@ -71,7 +71,7 @@ Some sites never reach `networkIdle` due to:
 Implementation will:
 
 1. Wait for `networkIdle` event
-2. Fall back to timeout (default 30s, configurable)
+2. Stop waiting after 10 s, a fixed limit separate from the page timeout (default 30 s, configurable)
 3. Extract content either way
 
 ## Implementation
