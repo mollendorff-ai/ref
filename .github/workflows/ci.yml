@@ -9,14 +9,14 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/**'
+  # No path filter on pull requests or the merge queue: a required check from a
+  # run that never started stays pending, and the pull request cannot merge
   pull_request:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'tests/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/**'
+  # The merge queue's run on the commit that will land: the same checks, on the
+  # pull request merged into what the queue holds ahead of it
+  merge_group:
+    types: [checks_requested]
   schedule:
     # Weekly, so new advisories against the dependencies show up even without commits
     - cron: '17 6 * * 1'
@@ -214,6 +214,23 @@ jobs:
 
       - name: Build release
         run: cargo build --release
+
+  # The one check to require for main: it fails unless every check above
+  # passed, so a job added to its needs is required without editing the ruleset
+  ci-passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    needs: [lint, audit, test, coverage, build]
+    if: always()
+    steps:
+      - name: Every check passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = success ] || { echo "A check did not pass: $r"; exit 1; }
+          done
 
   auto-release:
     name: Auto Release
