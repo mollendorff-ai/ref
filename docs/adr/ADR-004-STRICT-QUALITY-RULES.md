@@ -33,7 +33,7 @@ Chrome is a requirement of the tool, so it is a requirement of its tests.
 
 ## How the rules are met
 
-- **Command-line tests**: `main` becomes a thin wrapper over a library function `cli::run(args) -> ExitCode`, which inline tests call in-process instead of starting the binary.
+- **Command-line tests**: `main` becomes a thin wrapper over a library function (now `cli::execute`, returning an `ExitCode`), which inline tests call in-process instead of starting the binary.
   A thin layer of process-level tests on top of this is described in [ADR-006](ADR-006-PROCESS-LEVEL-TESTS.md).
 - **Chrome tests**: move into the modules they exercise (`fetch`, `browser`, `pdf`), using the existing fixtures and a local HTTP server.
 - **Network code** (`update`, `check_links`, `verify_refs`, `refresh_data`): the base URL is a parameter, so tests point it at a local server (`wiremock` is already a dev dependency).
@@ -45,7 +45,9 @@ Chrome is a requirement of the tool, so it is a requirement of its tests.
 ## Enforcement
 
 The rules are written in three places so every agent sees them: `CLAUDE.md` (loaded by Claude Code in every session), `.asimov/project.yaml` (read by Asimov for any AI CLI) and this ADR.
-Only CI enforces them: it fails on any breach, and branch protection on `main` requiring the CI checks keeps a failing change from merging.
+CI enforces rules 1 and 2 (coverage, formatting, pedantic linting) and fails on any breach of them.
+Rules 3 and 4 are checked by the commands in `CLAUDE.md` before each commit, not by CI.
+`main` has no branch protection, so a red CI run does not by itself block a merge.
 
 ## Consequences
 
@@ -57,6 +59,6 @@ Only CI enforces them: it fails on any breach, and branch protection on `main` r
 
 ### Negative
 
-- `cargo test` needs Chrome and takes about 15 seconds instead of under one.
+- `cargo test` needs Chrome and takes about a minute instead of under a second (52 s for 409 tests on 4 CPUs, measured 2026-12-15).
 - Seams for testing (injected URLs and folders) add a little code.
 - Getting from 78% to 100% is a series of pull requests, tracked as `STRICT_RULES` in `.asimov/roadmap.yaml`.

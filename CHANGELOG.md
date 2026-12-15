@@ -16,6 +16,12 @@ All notable changes to Möllendorff Ref.
   This supersedes Dependabot PRs #66, #67, #68 and #69.
 - CI and release builds use Rust 1.100.1 (was 1.100.0).
 
+### Fixed
+
+- **`RUST_LOG=debug` gave no debug output from `ref mcp`**: the server added its own `info` directive after reading `RUST_LOG`, and it replaced a bare level.
+  `RUST_LOG` now sets the log filter when it is set and valid, and `info` is only the default.
+- MCP tool descriptions and the out-of-bounds error now say "the server's folder (the working directory or --root)" instead of "the working directory", which was wrong with `--root`.
+
 ## [1.12.0] - 2026-11-22
 
 ### Added
@@ -230,7 +236,7 @@ Small fixes from the 1.8.1 evaluation.
 
 ### Added
 
-- **Saved profile for signed-in sites.** `ref login [urls]` opens a visible Chrome with ref's saved profile (`~/.ref/chrome-profile`); you sign in, accept cookie banners and pass "I am human" checks yourself, and every later `fetch`, `pdf` and MCP call reuses those sessions headless. The profile is never deleted. 1.7.0 made every run start from an empty temporary profile, which lost these sessions.
+- **Saved profile for signed-in sites.** `ref login [urls]` opens a visible Chrome with ref's saved profile (`~/.ref/chrome-profile`); you sign in, accept cookie banners and pass "I am human" checks yourself, and every later `fetch` and MCP browser call reuses those sessions headless (`ref pdf` downloads without Chrome and does not use them). The profile is never deleted. 1.7.0 made every run start from an empty temporary profile, which lost these sessions.
 - `REF_CHROME_PROFILE=<folder>` selects another saved profile; `REF_CHROME_PROFILE=fresh` forces a temporary one.
 - Clear errors when the profile is open in another Chrome, and when it points at your everyday Chrome profile (Chrome 136 and later refuses remote control of it).
 

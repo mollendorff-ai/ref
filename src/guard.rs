@@ -3,7 +3,7 @@
 //! `fetch`, `check-links`, `verify-refs` and `refresh-data` open only
 //! `http` and `https` URLs, so a `file://` link (or a prompt-injected one
 //! sent through MCP) cannot read local files.
-//! MCP tools read and write files only inside the server's working directory.
+//! MCP tools read and write files only inside the server's folder (the working directory or `--root`).
 
 use std::path::{Component, Path, PathBuf};
 use url::Url;
@@ -159,7 +159,7 @@ pub fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
 }
 
 fn outside(raw: &str) -> String {
-    format!("{raw}: only paths inside the working directory are allowed")
+    format!("{raw}: only paths inside the server's folder (the working directory or --root) are allowed")
 }
 
 #[cfg(test)]

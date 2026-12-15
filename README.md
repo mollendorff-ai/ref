@@ -147,7 +147,7 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
 | `ref update` | Self-update from GitHub releases (SHA-256 verified) |
 | `ref mcp` | Start MCP server (JSON-RPC 2.0 over stdio) |
 
-Exit codes: `0` when everything succeeded, `1` when any URL or file failed, `2` when the command itself failed.
+Exit codes: `0` when everything succeeded, `1` when any URL or file failed, `2` when the command itself failed, `130` when stopped by Ctrl-C or SIGTERM.
 A Chrome that crashes or stops answering counts as the command failing (exit code `2`, no report), never as a failed URL.
 
 ### References file
@@ -211,7 +211,8 @@ Treat that file like a password too.
 ## MCP Server Mode
 
 `ref mcp` starts a persistent MCP server over stdio.
-AI applications call tools directly. `ref_fetch` reuses one browser between calls; the other browser tools start one per call.
+AI applications call tools directly.
+The browser tools (`ref_fetch`, `ref_check_links`, `ref_verify_refs`, `ref_refresh_data`) share one Chrome, started on the first call and started again if it stops answering.
 
 Six tools: `ref_fetch`, `ref_pdf`, `ref_check_links`, `ref_scan`, `ref_verify_refs`, `ref_refresh_data`.
 
@@ -276,7 +277,6 @@ Whether to forbid other tools entirely is your call; check that ref works for th
 - **Content heuristics**: main-content selection (`main`, `article`, then common class names, then `body`) can miss content on unusual layouts; use `--selector` or `--raw`.
   When `main` holds exactly one `article` with at least a third of its text, only the article is kept (a GitHub repository page gives its README, not the file list and sidebar); `--selector main` keeps all of `main`.
 - **Late rendering**: content that appears only after a timer, with no network activity, can be missed; ref waits for the network to go quiet, not for arbitrary scripts.
-  In tests, content added 200 ms after load was kept and content added 2.5 s after load was missed.
 - **Web components**: text in open shadow roots is read; closed shadow roots cannot be.
 - **Paywall and login detection** are heuristics and can be wrong either way.
 - **PDFs**: text-based PDFs only (no OCR). Tables are found from column alignment, so tables with merged cells, ruled grids without gaps, or text wrapped inside a cell can come out split or missed.
