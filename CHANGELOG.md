@@ -4,7 +4,7 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
-## [1.12.1] - 2026-12-15
+## [1.13.0] - 2026-12-15
 
 ### Security
 
