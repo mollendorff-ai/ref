@@ -1,6 +1,6 @@
-# ADR-008: YAML Output
+# ADR-008: Output Format: Compact JSON Stays
 
-**Status:** Proposed (2026-12-15); the owner decides after reading the measurements below
+**Status:** Accepted (2026-12-15)
 **Date:** 2026-12-15
 **Author:** Claude Opus 5.5 (AI assistant, under the maintainer's direction)
 
@@ -11,7 +11,7 @@
 Ref prints compact (minified) JSON: one object per page or file, one per line when there are several.
 LLM agents are its first users, so the owner asked whether YAML would serve them better, as the only format, with no JSON option, to keep the tool slim.
 The question was raised from claims heard in a voice conversation: that models read YAML slightly better than JSON for nested data, and that YAML takes about a quarter fewer tokens.
-This ADR records what the evidence says, what Ref's own output measures, and the decision.
+This ADR records what the evidence says, what Ref's own output measures, and the decision to keep compact JSON.
 
 ## Findings
 
@@ -70,36 +70,15 @@ Ref's output is mostly prose in a few fields, so either format's own marks are a
 
 ## Decision
 
-Proposed: Ref prints YAML only, in its next major version (2.0.0), for every command and every MCP tool result, with no JSON option.
-The owner chose this for one format and a slim tool; the measurements above do not support it on tokens (+2.8%) and give only weak, mixed support on reading.
-The owner confirms or withdraws this decision before the first implementation item starts; if withdrawn, this ADR is marked Rejected and Ref keeps compact JSON.
+Ref keeps compact JSON as its only output format; there is no switch to YAML and no YAML option.
 
-## The breaking change
+The owner's reasoning: Ref's output is read by agents, while Forge's YAML is written for agents and humans alike.
+Compact JSON is hard for a person to read without formatting it, but that is not Ref's reader.
+With no real advantage for YAML, in tokens (+2.8% on Ref's own output) or in reading (weak, mixed evidence), there is no reason to switch and break every consumer.
 
-- **CLI:** `fetch`, `pdf`, `check-links`, `scan`, `verify-refs`, `refresh-data` and `init` print YAML on standard output.
-  Several pages become one YAML stream, each page a document starting with `---`, in place of one JSON object per line.
-  Progress and errors stay on standard error, unchanged.
-- **MCP (`ref mcp`):** each tool's text result is YAML.
-  The protocol itself stays JSON-RPC 2.0, as MCP requires; only the text Ref puts in a result changes.
-- **`--help`:** every mention of JSON in the commands' help and the MCP tools' descriptions changes.
-- **`schemas/`:** `references.v1.schema.json` describes `references.yaml`, which is already YAML; JSON Schema validates YAML too, so it stays.
-  No schema of the output exists today.
-- **README, `docs/mcp-integration.md`, CHANGELOG:** examples and wording change.
-- **Outside the repository:** mollendorff.ai, the GitHub description and any post that says "compact JSON" or "clean JSON".
-- **Consumers:** any script or agent that parses Ref's output as JSON breaks, and must parse YAML.
-  2.0.0's CHANGELOG says so first, with the way to convert back (`yq -o=json`).
+## Consequences
 
-## YAML safety rules
-
-The output must read back as exactly the data Ref meant, under YAML 1.1 and 1.2 parsers alike.
-
-1. **A maintained serializer**, a fork of `serde_yaml` with recent releases and no open advisory, chosen in the first item; the same one reads `references.yaml`.
-2. **Every string is safe as written:** a string that a YAML 1.1 or 1.2 parser could read as anything else (`yes`, `no`, `on`, `off`, `y`, `n`, `true`, `false`, `null`, `~`, a number, a date, a version such as `1.10`, empty) or that starts or contains characters with meaning (a colon or `#` next to a space, a leading `-`, `?`, `[`, `{`, `&`, `*`, `!`, `|`, `>`, `'`, `"`, `%`, `@`, a backtick) is quoted.
-3. **Multi-line text** is a literal block (`|`) when it has no tabs, carriage returns or trailing spaces on a line, and double-quoted with escapes otherwise.
-4. **No anchors, aliases or tags**, and no flow style for lists of records.
-5. **UTF-8**, characters as they are, not escaped.
-6. **Tested by round trip:** every test that checks output parses it back with a YAML 1.2 parser and compares it with the data, and the test set includes each risky string of rule 2 and text from real pages (code blocks, tables in Markdown, `#` and `:` in prose).
-
-## Work
-
-The switch is split into items in `.asimov/roadmap.yaml` (goals starting `YAML_`), each with the model and effort it needs, so that no pull request does it all at once.
+- Nothing changes in the CLI, the MCP tool results, `--help`, `schemas/` or the README.
+- A person who wants to read Ref's output formats it (`jq .`).
+- The question is reopened only with new evidence measured on Ref's own output, with Claude's tokenizer or reading tests on the models that use Ref.
+- Separately from this decision: `serde_yaml` 0.9, which reads and writes `references.yaml`, is unmaintained and should move to a maintained fork.

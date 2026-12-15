@@ -45,53 +45,6 @@ shipped:
     summary: "--proxy and REF_PROXY: pages and PDF downloads through an http, https or SOCKS5 proxy (ADR-007)"
 
 upcoming:
-  - summary: "YAML output, 2.0.0, first: the owner confirms or withdraws ADR-008 (proposed; YAML measured +2.8% tokens against today's compact JSON)"
-    goal: "YAML_DECISION"
-    deliverables:
-      - "The owner reads ADR-008 and says yes or no; on no, ADR-008 is marked Rejected and the YAML_ items are removed"
-  - summary: "YAML output: maintained serializer and the safe writer"
-    goal: "YAML_CORE"
-    deliverables:
-      - "Replace serde_yaml 0.9 (unmaintained) with a maintained fork, for references.yaml too; cargo audit and cargo deny stay clean"
-      - "One function writes any output as YAML by ADR-008's safety rules, with round-trip tests of every risky string"
-      - "Model: Opus 5.5, high effort: the quoting rules are where a mistake silently breaks agents"
-  - summary: "YAML output: every command prints YAML"
-    goal: "YAML_CLI"
-    deliverables:
-      - "fetch, pdf, check-links, scan, verify-refs, refresh-data and init print YAML; several pages are one stream of --- documents"
-      - "The tests that read output as JSON read YAML (test_server.rs, cli.rs and each command's tests); coverage stays 100%"
-      - "Model: Sonnet 5.5, medium effort: mechanical once YAML_CORE exists"
-  - summary: "YAML output: MCP tool results"
-    goal: "YAML_MCP"
-    deliverables:
-      - "ref mcp's tools return YAML text; JSON-RPC itself is unchanged; tool descriptions say YAML"
-      - "Model: Sonnet 5.5, medium effort: one result function and its tests"
-  - summary: "YAML output: --help text"
-    goal: "YAML_HELP"
-    deliverables:
-      - "The about text, each command's help and each MCP tool's description say YAML, checked against what the code prints"
-      - "Model: Sonnet 5.5, low effort: wording"
-  - summary: "YAML output: README, docs, CHANGELOG and 2.0.0"
-    goal: "YAML_DOCS"
-    deliverables:
-      - "README and docs/mcp-integration.md: examples and wording; schemas/ unchanged (it describes references.yaml, which is already YAML)"
-      - "CHANGELOG 2.0.0: the breaking change first, with yq -o=json for those who need JSON; version 2.0.0 in Cargo.toml"
-      - "Model: Sonnet 5.5, medium effort: many files, checked against the code"
-  - summary: "YAML output: skills for agents that use Ref"
-    goal: "YAML_SKILLS"
-    deliverables:
-      - "Ref has no skill today (checked 2026-12-15): write one that works across agents (when to use fetch, pdf, check-links, the MCP tools, reading the YAML), in a plain Markdown form any agent can load"
-      - "Model: Opus 5.5, medium effort: it decides how agents use Ref, so it needs judgement, not volume"
-  - summary: "YAML output: AGENTS.md"
-    goal: "YAML_AGENTS"
-    deliverables:
-      - "AGENTS.md (after #74) states that output is YAML by ADR-008's safety rules, and that a test of output parses it back"
-      - "Model: Sonnet 5.5, low effort: a few lines"
-  - summary: "YAML output: outside the repository (for the owner)"
-    goal: "YAML_OUTSIDE"
-    deliverables:
-      - "mollendorff.ai, the GitHub description and any posts that say 'compact JSON' or 'clean JSON' change when 2.0.0 is released; joins LEFTOVERS"
-      - "Model: none; the owner's"
   - summary: "Leftovers outside the code"
     goal: "LEFTOVERS"
     deliverables:
