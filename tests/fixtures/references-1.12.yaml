@@ -1,0 +1,357 @@
+meta:
+  created: 2026-11-22
+  last_verified: 2026-11-22T10:00:00+00:00
+  tool: ref 1.12.0
+  total_links: 35
+references:
+- url: https://example.com/0?q=a:b#frag
+  title: yes
+  categories:
+  - yes
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: pending
+  verified: 2026-11-22T10:00:00Z
+  notes: yes
+- url: https://example.com/1?q=a:b#frag
+  title: no
+  categories:
+  - no
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: ok
+- url: https://example.com/2?q=a:b#frag
+  title: on
+  categories:
+  - on
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: dead
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/3?q=a:b#frag
+  title: off
+  categories:
+  - off
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: redirect
+  notes: off
+- url: https://example.com/4?q=a:b#frag
+  title: y
+  categories:
+  - y
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: paywall
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/5?q=a:b#frag
+  title: n
+  categories:
+  - n
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: login
+- url: https://example.com/6?q=a:b#frag
+  title: 'true'
+  categories:
+  - 'true'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: stale
+  verified: 2026-11-22T10:00:00Z
+  notes: 'true'
+- url: https://example.com/7?q=a:b#frag
+  title: 'False'
+  categories:
+  - 'False'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: pending
+- url: https://example.com/8?q=a:b#frag
+  title: 'null'
+  categories:
+  - 'null'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: ok
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/9?q=a:b#frag
+  title: '~'
+  categories:
+  - '~'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: dead
+  notes: '~'
+- url: https://example.com/10?q=a:b#frag
+  title: '1.10'
+  categories:
+  - '1.10'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: redirect
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/11?q=a:b#frag
+  title: '007'
+  categories:
+  - '007'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: paywall
+- url: https://example.com/12?q=a:b#frag
+  title: '1e3'
+  categories:
+  - '1e3'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: login
+  verified: 2026-11-22T10:00:00Z
+  notes: '1e3'
+- url: https://example.com/13?q=a:b#frag
+  title: 2026-12-15
+  categories:
+  - 2026-12-15
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: stale
+- url: https://example.com/14?q=a:b#frag
+  title: 'a: b'
+  categories:
+  - 'a: b'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: pending
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/15?q=a:b#frag
+  title: 'x # y'
+  categories:
+  - 'x # y'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: ok
+  notes: 'x # y'
+- url: https://example.com/16?q=a:b#frag
+  title: -lead
+  categories:
+  - -lead
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: dead
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/17?q=a:b#frag
+  title: '? q'
+  categories:
+  - '? q'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: redirect
+- url: https://example.com/18?q=a:b#frag
+  title: '[x]'
+  categories:
+  - '[x]'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: paywall
+  verified: 2026-11-22T10:00:00Z
+  notes: '[x]'
+- url: https://example.com/19?q=a:b#frag
+  title: '{y}'
+  categories:
+  - '{y}'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: login
+- url: https://example.com/20?q=a:b#frag
+  title: '&a'
+  categories:
+  - '&a'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: stale
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/21?q=a:b#frag
+  title: '*b'
+  categories:
+  - '*b'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: pending
+  notes: '*b'
+- url: https://example.com/22?q=a:b#frag
+  title: '!t'
+  categories:
+  - '!t'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: ok
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/23?q=a:b#frag
+  title: '|p'
+  categories:
+  - '|p'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: dead
+- url: https://example.com/24?q=a:b#frag
+  title: '>f'
+  categories:
+  - '>f'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: redirect
+  verified: 2026-11-22T10:00:00Z
+  notes: '>f'
+- url: https://example.com/25?q=a:b#frag
+  title: '''single'''
+  categories:
+  - '''single'''
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: paywall
+- url: https://example.com/26?q=a:b#frag
+  title: '"double"'
+  categories:
+  - '"double"'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: login
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/27?q=a:b#frag
+  title: '%pct'
+  categories:
+  - '%pct'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: stale
+  notes: '%pct'
+- url: https://example.com/28?q=a:b#frag
+  title: '@at'
+  categories:
+  - '@at'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: pending
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/29?q=a:b#frag
+  title: '`tick`'
+  categories:
+  - '`tick`'
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: ok
+- url: https://example.com/30?q=a:b#frag
+  title: ''
+  categories:
+  - ''
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: dead
+  verified: 2026-11-22T10:00:00Z
+  notes: ''
+- url: https://example.com/31?q=a:b#frag
+  title: '  spaced  '
+  categories:
+  - '  spaced  '
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: redirect
+- url: https://example.com/32?q=a:b#frag
+  title: "tab\there"
+  categories:
+  - "tab\there"
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: paywall
+  verified: 2026-11-22T10:00:00Z
+- url: https://example.com/33?q=a:b#frag
+  title: |
+    line one
+    line two
+  categories:
+  - |
+    line one
+    line two
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: login
+  notes: |
+    line one
+    line two
+- url: https://example.com/34?q=a:b#frag
+  title: café 假设 — ünïcode
+  categories:
+  - café 假设 — ünïcode
+  - plain
+  cited_in:
+  - docs/a b.md
+  - README.md
+  status: stale
+  verified: 2026-11-22T10:00:00Z

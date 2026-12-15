@@ -125,7 +125,7 @@ impl Plan {
             .await
             .with_context(|| format!("Failed to read {}", file.display()))?;
         let refs: ReferencesFile =
-            serde_yaml::from_str(&content).context("Failed to parse references.yaml")?;
+            serde_saphyr::from_str(&content).context("Failed to parse references.yaml")?;
         eprintln!(
             "Loaded {} references from {}",
             refs.references.len(),
@@ -225,7 +225,7 @@ impl Plan {
         if dry_run {
             eprintln!("Dry run - file not modified");
         } else {
-            let yaml = serde_yaml::to_string(&self.refs)?;
+            let yaml = serde_saphyr::to_string(&self.refs)?;
             crate::guard::write_atomic(&self.file, yaml.as_bytes())
                 .with_context(|| format!("Failed to write {}", self.file.display()))?;
             eprintln!("Updated {}", self.file.display());
@@ -646,9 +646,9 @@ pub(crate) mod tests {
     async fn a_stale_reference_is_not_verified() {
         let (_dir, file) = one_reference();
         let text = std::fs::read_to_string(&file).unwrap();
-        let mut refs: ReferencesFile = serde_yaml::from_str(&text).unwrap();
+        let mut refs: ReferencesFile = serde_saphyr::from_str(&text).unwrap();
         refs.references[0].status = Status::Stale;
-        std::fs::write(&file, serde_yaml::to_string(&refs).unwrap()).unwrap();
+        std::fs::write(&file, serde_saphyr::to_string(&refs).unwrap()).unwrap();
         let plan = Plan::load(&file, None).await.unwrap();
         assert!(plan.is_empty());
         let output = plan.nothing_to_verify();

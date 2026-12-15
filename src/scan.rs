@@ -95,7 +95,7 @@ pub(crate) async fn scan_files(args: ScanArgs) -> Result<ScanOutput> {
 
     let mut refs_file = if args.merge && args.output.exists() {
         let content = tokio::fs::read_to_string(&args.output).await?;
-        serde_yaml::from_str::<ReferencesFile>(&content)?
+        serde_saphyr::from_str::<ReferencesFile>(&content)?
     } else {
         let now = Utc::now().format("%Y-%m-%d").to_string();
         ReferencesFile {
@@ -147,7 +147,7 @@ pub(crate) async fn scan_files(args: ScanArgs) -> Result<ScanOutput> {
     refs_file.references = set.into_sorted();
     refs_file.meta.total_links = refs_file.references.len();
 
-    let yaml = serde_yaml::to_string(&refs_file)?;
+    let yaml = serde_saphyr::to_string(&refs_file)?;
     crate::guard::write_atomic(&args.output, yaml.as_bytes())
         .with_context(|| format!("Failed to write {}", args.output.display()))?;
 
@@ -333,7 +333,7 @@ mod tests {
     }
 
     fn read_refs(path: &Path) -> ReferencesFile {
-        serde_yaml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        serde_saphyr::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
     #[tokio::test]
