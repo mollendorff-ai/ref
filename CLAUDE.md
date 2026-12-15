@@ -36,6 +36,18 @@ find src -name '*.rs' -exec wc -l {} + | awk '$2 != "total" && $1 > 1500 {print;
 All four must pass.
 If one fails, fix the cause; never weaken the check.
 
+## Working with the owner
+
+- Work on a branch and open a pull request; never push to `main`.
+- Never merge, release, tag or change repository settings without the owner's yes.
+- Never loosen CI.
+- Every bug fix comes with a test that fails without the fix.
+- The owner merges from an iPhone, so a pull request needs no manual steps beyond reading and merging it.
+- No family names in the repository.
+  The owner's name, where one is needed, is at most "Louis C. Tavares".
+- ADRs are short and signed by the model that wrote them.
+- Follow this file and `.asimov/` first.
+
 ## Proposing work
 
 Every step you propose names the model and effort level it needs, with a one-line reason.

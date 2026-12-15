@@ -4,6 +4,18 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Security
+
+- Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0650, RUSTSEC-2026-0649 and RUSTSEC-2026-0659.
+  Ref's dependencies parse JSON from Chrome (chromiumoxide) and from MCP clients (rmcp) with it.
+  `cargo audit` on `main` has failed since 2026-12-07 on these advisories.
+
+### Changed
+
+- Dependencies updated within their semver ranges, among them `rmcp` 3.11 → 3.14, `clap` 4.6.10, `anyhow` 1.0.105 and `sha2` 0.11.3.
+  This supersedes Dependabot PRs #66, #67, #68 and #69.
+- CI and release builds use Rust 1.100.1 (was 1.100.0).
+
 ## [1.12.0] - 2026-11-22
 
 ### Added
