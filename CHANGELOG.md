@@ -16,10 +16,16 @@ All notable changes to Möllendorff Ref.
   This supersedes Dependabot PRs #66, #67, #68 and #69.
 - CI and release builds use Rust 1.100.1 (was 1.100.0).
 
+### Removed
+
+- `.intentionally-empty-file.o` (an empty file from the first import; nothing builds or reads it) and `test-data/sample.md` (used by nothing, and its links pointed at outside sites).
+
 ### Fixed
 
 - **`RUST_LOG=debug` gave no debug output from `ref mcp`**: the server added its own `info` directive after reading `RUST_LOG`, and it replaced a bare level.
   `RUST_LOG` now sets the log filter when it is set and valid, and `info` is only the default.
+- `schemas/references.v1.schema.json` now allows what `ref scan` has written since 1.11.0: the `stale` status and an empty `cited_in`.
+  A test keeps the schema's statuses in step with the code.
 - MCP tool descriptions and the out-of-bounds error now say "the server's folder (the working directory or --root)" instead of "the working directory", which was wrong with `--root`.
 
 ## [1.12.0] - 2026-11-22

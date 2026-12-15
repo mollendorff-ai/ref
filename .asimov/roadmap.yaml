@@ -45,20 +45,11 @@ shipped:
     summary: "--proxy and REF_PROXY: pages and PDF downloads through an http, https or SOCKS5 proxy (ADR-007)"
 
 upcoming:
-  - summary: "Confirm 1.10.0 in CI"
-    goal: "CI_CONFIRM"
-    status: done
-    deliverables:
-      - "Done 2026-11-18. CI green on the 1.10.0 pull request (#52), including the coverage job pinned to Rust 1.99.1; the gate also passes in the container: 100% of 9,737 lines, 370 tests"
-      - "Done 2026-11-18. The push to main tagged v1.10.0; the Release workflow built all five targets, published the GitHub release and published mollendorff-ref 1.10.0 to crates.io"
-      - "Done 2026-11-18, confirmed since by CI on main (1.10.1). The Rust pin (lint, coverage and release jobs) is 1.100.0. In this container the full gate passes on 1.100.0 (fmt, pedantic clippy, 100% of 9,588 lines, 370 tests) when the coverage target folder is clean; an earlier 97% reading came from a test binary left in target/llvm-cov-target by another toolchain, which cargo-llvm-cov 0.9.1 reads with no profile data"
-      - "Done 2026-11-21. CI green on main with Rust 1.100.0 for 1.10.1; Auto Release tagged v1.10.1, and the GitHub release (five archives and checksums.txt) and mollendorff-ref 1.10.1 on crates.io are out"
   - summary: "Leftovers outside the code"
     goal: "LEFTOVERS"
     deliverables:
-      - "Done 2026-11-21. ref fetch --user-agent \"Name email\" got past www.sec.gov's 403 'Undeclared Automated Tool' (it answered with normal 404 and 400 pages); the test server's /needs-declared-agent still stands in for it in the tests"
-      - "Outside the repository: the GitHub About says 'token-optimized JSON' and mollendorff.ai says 'clean JSON'; the repository's one description is 'Renders web pages and PDFs into compact JSON for LLM agents'"
-  - summary: "macOS check (manual, on Luis's Mac)"
+      - "Outside the repository: mollendorff.ai says Ref turns a page into 'clean JSON'; the repository's description (and the GitHub About, checked 2026-12-15) is 'Renders web pages and PDFs into compact JSON for LLM agents'"
+  - summary: "macOS check (manual, on the owner's Mac)"
     goal: "MACOS_CHECK"
     deliverables:
       - "ref update, ref login, sign in to sites, quit Chrome with Cmd-Q, then check that a signed-in page fetches"
@@ -68,22 +59,15 @@ upcoming:
       - "After --proxy (ADR-007, run on Linux only): on the Mac, fetch a page and a PDF through a proxy, for example ssh -D 1080 host with --proxy socks5://127.0.0.1:1080, and run ref login --proxy ... to see Chrome's sign-in window use it"
 
 backlog:
-  - summary: "Reference management"
-    goal: "REF_MANAGEMENT"
-    status: done
-    deliverables:
-      - "Done 2026-11-22, in 1.11.0. Stale reference detection: ref scan drops citations a scanned file no longer has and marks entries cited nowhere stale (kept, skipped by verify-refs)"
-      - "Done 2026-11-22, in 1.11.0. Reference deduplication inside ref scan: one entry per URL across case, default port, trailing slash, fragment and utm_* parameters; http and https stay separate"
   - summary: "Explain the failure of the fetch test that waits for content loaded after the page loads"
     goal: "FETCH_TEST_FAILURE"
     deliverables:
       - "fetch::tests::content_loaded_by_fetch_after_load_is_seen failed once in CI (Unit tests (stable), 2026-11-22, https://github.com/mollendorff-ai/ref/actions/runs/45036606595, pull request #58's first run) and passed on the next runs; it never failed locally (25 of 25 runs on one CPU under load)"
       - "Not explained: a test with a 900 ms answer ruled out the tab's first about:blank reaching networkIdle during the navigation; look for the cause only if it fails again, and write down what the failing run shows (no \"flake\")"
-  - summary: "Proxy support (--proxy)"
-    goal: "PROXY"
-    status: done
+      - "No failure since: every CI run of the unit tests from 2026-11-23 to 2026-12-15 passed"
+  - summary: "Proxies that need a user name and a password"
+    goal: "PROXY_AUTH"
     deliverables:
-      - "Done 2026-11-22, in 1.12.0. --proxy and REF_PROXY on fetch, pdf, check-links, verify-refs, refresh-data, login and mcp: http, https, socks5 and socks5h, no credentials, loopback never proxied, a failing proxy named in the page's alert (ADR-007)"
-      - "Not done: proxies that need a user name and a password (Chrome's authentication challenge, ADR-007 decision 2)"
+      - "--proxy refuses credentials (ADR-007 decision 2); supporting them needs Chrome's authentication challenge"
   - "Export to markdown report"
   - "Image/OCR extraction from PDFs"
