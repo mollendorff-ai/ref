@@ -15,6 +15,9 @@ All notable changes to Möllendorff Ref.
 - Dependencies updated within their semver ranges, among them `rmcp` 3.11 → 3.14, `clap` 4.6.10, `anyhow` 1.0.105 and `sha2` 0.11.3.
   This supersedes Dependabot PRs #66, #67, #68 and #69.
 - CI and release builds use Rust 1.100.1 (was 1.100.0).
+- `references.yaml` is read and written with `serde-saphyr` 3.1, in safe Rust, in place of `serde_yaml` 0.9, archived by its author in 2024 and built on `unsafe-libyaml` (RUSTSEC-2024-0449, unmaintained).
+  Files written by 1.12 still read, with the same values.
+  Strings that a YAML 1.1 reader takes for booleans or dates (`yes`, `no`, `on`, `off`, `2026-11-22`) are now quoted, so other tools read them as text.
 
 ### Removed
 

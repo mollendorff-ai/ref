@@ -119,7 +119,7 @@ pub fn check_references_output(path: &Path) -> Result<(), String> {
     // Unreadable files and folders count as "not a references file"
     let is_references = std::fs::read_to_string(path).is_ok_and(|text| {
         text.trim().is_empty()
-            || serde_yaml::from_str::<crate::schema::ReferencesFile>(&text).is_ok()
+            || serde_saphyr::from_str::<crate::schema::ReferencesFile>(&text).is_ok()
     });
     if is_references {
         Ok(())

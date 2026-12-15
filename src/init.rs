@@ -63,7 +63,7 @@ pub fn run_init(args: &InitArgs, out: &mut dyn std::io::Write) -> Result<()> {
     };
 
     // Serialize to YAML
-    let yaml = serde_yaml::to_string(&refs_file)?;
+    let yaml = serde_saphyr::to_string(&refs_file)?;
 
     // Write file
     crate::guard::write_atomic(&args.output, yaml.as_bytes())?;

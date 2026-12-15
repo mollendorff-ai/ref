@@ -140,7 +140,7 @@ mod tests {
             verified: None,
             notes: None,
         };
-        let yaml = serde_yaml::to_string(&reference).unwrap();
+        let yaml = serde_saphyr::to_string(&reference).unwrap();
         assert!(yaml.contains("url: https://example.com"));
         assert!(yaml.contains("status: pending"));
         // Optional fields should not appear when None
@@ -167,9 +167,110 @@ mod tests {
                 notes: None,
             }],
         };
-        let yaml = serde_yaml::to_string(&file).unwrap();
-        let parsed: ReferencesFile = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_saphyr::to_string(&file).unwrap();
+        let parsed: ReferencesFile = serde_saphyr::from_str(&yaml).unwrap();
         assert_eq!(parsed.meta.total_links, 1);
         assert_eq!(parsed.references[0].status, Status::Ok);
+    }
+
+    /// Every string in `tests/fixtures/references-1.12.yaml`, in order: the
+    /// titles that a YAML parser could read as something else, or that hold
+    /// characters with meaning in YAML. That file was written by ref 1.12's
+    /// YAML library (`serde_yaml` 0.9.34).
+    const RISKY: [&str; 35] = [
+        "yes",
+        "no",
+        "on",
+        "off",
+        "y",
+        "n",
+        "true",
+        "False",
+        "null",
+        "~",
+        "1.10",
+        "007",
+        "1e3",
+        "2026-12-15",
+        "a: b",
+        "x # y",
+        "-lead",
+        "? q",
+        "[x]",
+        "{y}",
+        "&a",
+        "*b",
+        "!t",
+        "|p",
+        ">f",
+        "'single'",
+        "\"double\"",
+        "%pct",
+        "@at",
+        "`tick`",
+        "",
+        "  spaced  ",
+        "tab\there",
+        "line one\nline two\n",
+        "café 假设 — ünïcode",
+    ];
+
+    fn assert_risky_file(file: &ReferencesFile) {
+        assert_eq!(file.meta.created, "2026-11-22");
+        assert_eq!(
+            file.meta.last_verified.as_deref(),
+            Some("2026-11-22T10:00:00+00:00")
+        );
+        assert_eq!(file.meta.total_links, RISKY.len());
+        let titles: Vec<&str> = file.references.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, RISKY);
+        for (i, (reference, risky)) in file.references.iter().zip(RISKY).enumerate() {
+            assert_eq!(reference.url, format!("https://example.com/{i}?q=a:b#frag"));
+            assert_eq!(reference.categories, [risky, "plain"]);
+            assert_eq!(reference.cited_in, ["docs/a b.md", "README.md"]);
+            let verified = (i % 2 == 0).then_some("2026-11-22T10:00:00Z");
+            assert_eq!(reference.verified.as_deref(), verified);
+            assert_eq!(reference.notes.as_deref(), (i % 3 == 0).then_some(risky));
+        }
+        let statuses: Vec<String> = file.references[..7]
+            .iter()
+            .map(|r| r.status.to_string())
+            .collect();
+        assert_eq!(
+            statuses,
+            ["pending", "ok", "dead", "redirect", "paywall", "login", "stale"]
+        );
+    }
+
+    #[test]
+    fn a_file_written_by_ref_1_12_still_reads() {
+        let file: ReferencesFile =
+            serde_saphyr::from_str(include_str!("../tests/fixtures/references-1.12.yaml"))
+                .expect("1.12's references.yaml reads");
+        assert_risky_file(&file);
+    }
+
+    #[test]
+    fn a_file_written_now_reads_back_the_same() {
+        let old: ReferencesFile =
+            serde_saphyr::from_str(include_str!("../tests/fixtures/references-1.12.yaml"))
+                .expect("1.12's references.yaml reads");
+        let written = serde_saphyr::to_string(&old).expect("it writes");
+        let again: ReferencesFile = serde_saphyr::from_str(&written).expect("it reads back");
+        assert_risky_file(&again);
+        // Strings a YAML 1.1 reader would take for booleans or dates are quoted
+        // (1.12 wrote them bare, so such a reader got true, false and dates)
+        for quoted in [
+            "created: \"2026-11-22\"",
+            "title: \"yes\"",
+            "title: \"off\"",
+            "title: \"1.10\"",
+            "title: \"2026-12-15\"",
+            "verified: \"2026-11-22T10:00:00Z\"",
+        ] {
+            assert!(written.contains(quoted), "{quoted} in:\n{written}");
+        }
+        // Written again, it is the same text: nothing drifts from run to run
+        assert_eq!(serde_saphyr::to_string(&again).unwrap(), written);
     }
 }
