@@ -84,6 +84,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_json_schema_lists_every_status_and_allows_an_entry_cited_nowhere() {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../schemas/references.v1.schema.json"))
+                .expect("the schema is JSON");
+        let entry = &schema["properties"]["references"]["items"]["properties"];
+        let listed: Vec<&str> = entry["status"]["enum"]
+            .as_array()
+            .expect("a status enum")
+            .iter()
+            .filter_map(serde_json::Value::as_str)
+            .collect();
+        // Every variant of Status, in declaration order
+        let all = [
+            Status::Pending,
+            Status::Ok,
+            Status::Dead,
+            Status::Redirect,
+            Status::Paywall,
+            Status::Login,
+            Status::Stale,
+        ];
+        let names: Vec<String> = all.iter().map(ToString::to_string).collect();
+        assert_eq!(listed, names);
+        // A stale entry has an empty cited_in
+        assert_eq!(entry["cited_in"].get("minItems"), None);
+    }
+
+    #[test]
     fn test_status_display() {
         assert_eq!(Status::Pending.to_string(), "pending");
         assert_eq!(Status::Ok.to_string(), "ok");

@@ -55,14 +55,13 @@
           },
           "cited_in": {
             "type": "array",
-            "description": "Files that cite this reference",
-            "items": {"type": "string"},
-            "minItems": 1
+            "description": "Files that cite this reference (empty for a stale entry)",
+            "items": {"type": "string"}
           },
           "status": {
             "type": "string",
             "description": "Verification status",
-            "enum": ["pending", "ok", "dead", "redirect", "paywall", "login"]
+            "enum": ["pending", "ok", "dead", "redirect", "paywall", "login", "stale"]
           },
           "verified": {
             "type": ["string", "null"],
