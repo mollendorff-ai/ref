@@ -44,9 +44,9 @@ Chrome is a requirement of the tool, so it is a requirement of its tests.
 
 ## Enforcement
 
-The rules are written in three places so every agent sees them: `CLAUDE.md` (loaded by Claude Code in every session), `.asimov/project.yaml` (read by Asimov for any AI CLI) and this ADR.
+The rules are written in three places so every agent sees them: `AGENTS.md` (read by any agent; `CLAUDE.md` points to it), `.asimov/project.yaml` (read by Asimov for any AI CLI) and this ADR.
 CI enforces rules 1 and 2 (coverage, formatting, pedantic linting) and fails on any breach of them.
-Rules 3 and 4 are checked by the commands in `CLAUDE.md` before each commit, not by CI.
+Rules 3 and 4 are checked by the commands in `AGENTS.md` before each commit, not by CI.
 `main` has no branch protection, so a red CI run does not by itself block a merge.
 
 ## Consequences

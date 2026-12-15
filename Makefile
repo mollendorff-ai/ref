@@ -138,7 +138,7 @@ test:
 coverage:
 	@cargo llvm-cov --fail-under-lines 100
 
-# No source file over 1,500 lines (CLAUDE.md rule 4)
+# No source file over 1,500 lines (AGENTS.md rule 4)
 length:
 	@find src -name '*.rs' -exec wc -l {} + | awk '$$2 != "total" && $$1 > 1500 {print; bad=1} END {exit bad}'
 
