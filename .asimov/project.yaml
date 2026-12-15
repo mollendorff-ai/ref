@@ -20,7 +20,7 @@ conventions:
   - "Colocated tests (#[cfg(test)] mod tests)"
   - "One sentence per line in docs (for git diffs)"
 
-# Non-negotiable. The same rules, with the commands that check them, are in CLAUDE.md and docs/adr/ADR-004-STRICT-QUALITY-RULES.md.
+# Non-negotiable. The same rules, with the commands that check them, are in AGENTS.md and docs/adr/ADR-004-STRICT-QUALITY-RULES.md.
 coding_standards:
   - "100% line coverage of all code, nothing skipped: no --ignore-filename-regex, no #[ignore], no #[coverage(off)]; hard-to-test code is made testable, never excluded"
   - "Pedantic linting and formatting, nothing skipped: cargo fmt --check and cargo clippy --all-targets -- -D warnings -W clippy::pedantic; no new #[allow(clippy::...)]"

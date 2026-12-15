@@ -5,9 +5,7 @@
 # See: CHANGELOG.md for release history
 # See: docs/adr/ for detailed rationale
 #
-# Sprint execution: each upcoming item runs as a named team (3 agents).
-# Agent types: general-purpose (full file read/write/bash access).
-# Spin up with: TeamCreate team_name, then Agent tool with team_name + name.
+# How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
 current: MACOS_CHECK
 
