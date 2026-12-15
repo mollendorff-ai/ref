@@ -4,6 +4,8 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-15
+
 ### Security
 
 - Updated `serde_json` to 1.0.157 for RUSTSEC-2026-0650, RUSTSEC-2026-0649 and RUSTSEC-2026-0659.
