@@ -12,6 +12,25 @@ Renders web pages and PDFs into compact JSON for LLM agents.
 > It was built with AI coding assistants (Claude) under the maintainer's direction; changes go through pull requests and CI.
 > See [Limitations](#limitations) before relying on it.
 
+**Read pages you're signed in to, from a script or an agent, on your own machine.**
+You sign in once in a normal Chrome window ([`ref login`](#signed-in-pages-your-saved-profile)); after that, one call renders a page headless with those sessions and returns its main content as compact JSON, with a `status` that says when it hit a login wall or a paywall and flags that say when a size limit cut it.
+The sessions stay on your machine.
+Use ref as a command in any shell where Chrome or Chromium is installed (yours, a script's, or one an agent runs commands in) or as an [MCP server](#mcp-server-mode).
+
+### What ref is not, by design
+
+ref does one thing: it reads a page's content and hands it back, small and labelled.
+It leaves the rest to tools built for it:
+
+- **Not a browser driver**: no clicking, typing, form filling, scrolling or multi-step flows.
+  For that, use a browser-control tool such as Playwright MCP or Chrome DevTools MCP.
+- **Not a crawler**: one page per call, no following links across a site.
+  For that, use a crawler such as Crawl4AI.
+- **Not OCR**: PDFs must have a text layer; scanned pages and images are not read.
+  For that, use a document converter such as Docling or Marker.
+
+[docs/research/2026-12-16-competition.md](docs/research/2026-12-16-competition.md) compares ref with those tools, from their own docs.
+
 ## The problem
 
 LLM agents are bad at getting fresh web content:
