@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: CHROME_PATH
+current: EXIT_CODES
 
 shipped:
   - version: "1.5.1"
@@ -44,18 +44,12 @@ shipped:
   - version: "1.13.0"
     date: "2026-12-15"
     summary: "serde-saphyr in place of the unmaintained serde_yaml (YAML_LIBRARY), serde_json 1.0.157 (RUSTSEC-2026-0649, 0650, 0659), RUST_LOG=debug in ref mcp, schema allows stale entries"
+  - version: "1.14.0"
+    date: "2026-12-19"
+    summary: "Chrome found where it is: REF_CHROME_PATH, then PATH, then the usual paths; the not-found error lists everything looked at (CHROME_PATH)"
 
 upcoming:
   # From the hands-on review of 1.13.0 (2026-12-18, Linux sandbox, public pages only), each defect reproduced on 1.13.0 before it was filed; order is priority.
-  - summary: "Find Chrome where it is: a path given by the user, then PATH"
-    goal: "CHROME_PATH"
-    deliverables:
-      - "Found: ref looks only at fixed paths (src/browser/process.rs detect_chrome_path); a Chrome elsewhere, even on PATH, gives exit 2 and the command does not start"
-      - "Found: the not-found message (src/browser/mod.rs) lists 4 of the 7 Linux paths ref checks"
-      - "REF_CHROME_PATH, then PATH (google-chrome-stable, google-chrome, chromium, chromium-browser, chrome), then the fixed paths; no --chrome option: which Chrome to run belongs to the machine, not to one call (as REF_CHROME_NO_SANDBOX), and the variable reaches every command and ref mcp alike"
-      - "A path given but not runnable is an error that names it, never a silent fall back to another Chrome"
-      - "The not-found message is built from the same list ref searched, so the two cannot drift"
-      - "Same choice for every command that starts Chrome, ref mcp and ref login included; README says the order"
   - summary: "Exit code and status agree"
     goal: "EXIT_CODES"
     deliverables:

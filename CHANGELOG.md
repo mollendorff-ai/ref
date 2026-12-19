@@ -4,6 +4,8 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-19
+
 ### Added
 
 - `REF_CHROME_PATH` names the Chrome or Chromium ref starts; a path that is not a program ref can run is refused by name, never replaced by another Chrome.
