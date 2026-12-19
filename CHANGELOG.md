@@ -4,6 +4,15 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Added
+
+- `REF_CHROME_PATH` names the Chrome or Chromium ref starts; a path that is not a program ref can run is refused by name, never replaced by another Chrome.
+- ref looks for Chrome on `PATH` (`google-chrome-stable`, `google-chrome`, `chromium`, `chromium-browser`, `chrome`) before the usual install paths, so a Chrome installed elsewhere is found (CHROME_PATH).
+
+### Fixed
+
+- The "Chrome/Chromium not found" error lists everything ref looked at; it named 4 of the 7 Linux paths it checked.
+
 ### Changed
 
 - The README opens with what ref is for (reading pages you're signed in to, from a script or an agent, on your own machine) and what it is not, by design: not a browser driver, not a crawler, not OCR.

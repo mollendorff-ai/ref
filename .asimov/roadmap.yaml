@@ -52,7 +52,7 @@ upcoming:
     deliverables:
       - "Found: ref looks only at fixed paths (src/browser/process.rs detect_chrome_path); a Chrome elsewhere, even on PATH, gives exit 2 and the command does not start"
       - "Found: the not-found message (src/browser/mod.rs) lists 4 of the 7 Linux paths ref checks"
-      - "--chrome <PATH> and REF_CHROME_PATH (the option beats the variable, as for --proxy and REF_PROXY), then PATH (google-chrome-stable, google-chrome, chromium, chromium-browser, chrome), then the fixed paths"
+      - "REF_CHROME_PATH, then PATH (google-chrome-stable, google-chrome, chromium, chromium-browser, chrome), then the fixed paths; no --chrome option: which Chrome to run belongs to the machine, not to one call (as REF_CHROME_NO_SANDBOX), and the variable reaches every command and ref mcp alike"
       - "A path given but not runnable is an error that names it, never a silent fall back to another Chrome"
       - "The not-found message is built from the same list ref searched, so the two cannot drift"
       - "Same choice for every command that starts Chrome, ref mcp and ref login included; README says the order"

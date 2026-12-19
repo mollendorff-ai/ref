@@ -10,10 +10,25 @@ use chromiumoxide::cdp::browser_protocol::network::{CookieParam, TimeSinceEpoch}
 use chromiumoxide::{Browser, BrowserConfig};
 use std::path::{Path, PathBuf};
 
-/// Auto-detect Chrome/Chromium executable path based on OS
-pub(crate) fn detect_chrome_path() -> Option<PathBuf> {
+/// Set to the Chrome or Chromium program ref should start, instead of searching for one
+pub const CHROME_PATH_ENV: &str = "REF_CHROME_PATH";
+
+/// Names of Chrome and Chromium looked for in each folder on `PATH`, in order
+#[cfg(not(target_os = "windows"))]
+const PATH_NAMES: [&str; 5] = [
+    "google-chrome-stable",
+    "google-chrome",
+    "chromium",
+    "chromium-browser",
+    "chrome",
+];
+#[cfg(target_os = "windows")]
+const PATH_NAMES: [&str; 1] = ["chrome.exe"];
+
+/// Where Chrome and Chromium are installed on this system, looked at after `PATH`
+fn known_paths() -> Vec<String> {
     #[cfg(target_os = "linux")]
-    let candidates = [
+    let paths = [
         "/usr/bin/google-chrome-stable",
         "/usr/bin/google-chrome",
         "/usr/bin/chromium-browser",
@@ -21,34 +36,114 @@ pub(crate) fn detect_chrome_path() -> Option<PathBuf> {
         "/snap/bin/chromium",
         "/usr/local/bin/chrome",
         "/usr/local/bin/chromium",
-    ];
+    ]
+    .map(String::from)
+    .to_vec();
 
     #[cfg(target_os = "macos")]
-    let candidates = [
+    let paths = [
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
         "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
-    ];
+    ]
+    .map(String::from)
+    .to_vec();
 
     #[cfg(target_os = "windows")]
-    let candidates = [
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        &format!(
+    let paths = vec![
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe".to_string(),
+        format!(
             r"{}\Google\Chrome\Application\chrome.exe",
             std::env::var("LOCALAPPDATA").unwrap_or_default()
         ),
     ];
 
     #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    let candidates: [&str; 0] = [];
+    let paths = Vec::new();
 
-    first_existing(&candidates)
+    paths
 }
 
-/// The first of `paths` that exists
-fn first_existing(paths: &[&str]) -> Option<PathBuf> {
-    paths.iter().map(PathBuf::from).find(|p| p.exists())
+/// The Chrome to start: [`CHROME_PATH_ENV`] when it is set, else the first
+/// Chrome or Chromium on `PATH`, else the first one installed where it usually is.
+///
+/// # Errors
+/// When [`CHROME_PATH_ENV`] is not a program, or no Chrome is found; the
+/// message says everything that was looked at.
+pub(crate) fn detect_chrome_path() -> Result<PathBuf, String> {
+    find_chrome(
+        std::env::var_os(CHROME_PATH_ENV).as_deref(),
+        std::env::var_os("PATH").as_deref(),
+        &known_paths(),
+    )
+}
+
+/// [`detect_chrome_path`] with the variable, `PATH` and the known paths given.
+/// A path given is used or refused, never replaced by another Chrome. Folders
+/// on `PATH` that are not absolute are skipped, so a Chrome in the current
+/// folder is never started by accident.
+fn find_chrome(
+    given: Option<&std::ffi::OsStr>,
+    path_var: Option<&std::ffi::OsStr>,
+    known: &[String],
+) -> Result<PathBuf, String> {
+    if let Some(given) = given.filter(|g| !g.is_empty()) {
+        let path = PathBuf::from(given);
+        if is_program(&path) {
+            return Ok(path);
+        }
+        return Err(format!(
+            "{CHROME_PATH_ENV} is {}, which is not a program ref can run. \
+             Set it to Chrome or Chromium, or unset it to let ref search.",
+            path.display()
+        ));
+    }
+    let folders: Vec<PathBuf> = path_var.map_or_else(Vec::new, |v| {
+        std::env::split_paths(v)
+            .filter(|d| d.is_absolute())
+            .collect()
+    });
+    let on_path = folders
+        .iter()
+        .flat_map(|folder| PATH_NAMES.map(|name| folder.join(name)));
+    on_path
+        .chain(known.iter().map(PathBuf::from))
+        .find(|p| is_program(p))
+        .ok_or_else(|| not_found(known))
+}
+
+/// What ref looked at when no Chrome was found, and what to do
+fn not_found(known: &[String]) -> String {
+    let mut message = format!(
+        "Chrome/Chromium not found. ref looked at:\n  {CHROME_PATH_ENV} (not set)\n  {} in each folder on PATH\n",
+        PATH_NAMES.join(", ")
+    );
+    for path in known {
+        message.push_str("  ");
+        message.push_str(path);
+        message.push('\n');
+    }
+    message.push_str("Install Chrome or Chromium, or set ");
+    message.push_str(CHROME_PATH_ENV);
+    message.push_str(" to the program.");
+    message
+}
+
+/// Whether `path` is a file this user may run (symbolic links followed)
+fn is_program(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && runnable(&m))
+}
+
+#[cfg(unix)]
+fn runnable(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn runnable(_meta: &std::fs::Metadata) -> bool {
+    true
 }
 
 /// Fresh profile folders not removed yet, each with a token its pool holds,
@@ -471,14 +566,111 @@ mod tests {
     use super::*;
 
     #[test]
-    fn chrome_is_the_first_known_path_that_exists() {
+    fn chrome_is_found_on_this_system() {
         // Chrome is a requirement of ref, so of its tests (ADR-004)
-        assert!(detect_chrome_path().unwrap().exists());
+        assert!(is_program(&detect_chrome_path().unwrap()));
+    }
+
+    /// A folder with an executable `name` in it (a stand-in for Chrome)
+    #[cfg(unix)]
+    fn program_in(dir: &Path, name: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join(name);
+        std::fs::write(&path, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_variable_wins_and_is_never_replaced_by_another_chrome() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        let given = program_in(temp.path(), "my-chrome");
+        let on_path = tempfile::tempdir().unwrap();
+        program_in(on_path.path(), "chromium");
+        let path_var = on_path.path().as_os_str();
+
+        let found = find_chrome(Some(given.as_os_str()), Some(path_var), &[]);
+        assert_eq!(found, Ok(given.clone()));
+
+        // A file that is not executable, a folder and a missing path are refused
+        // by name, though a Chrome is on PATH
+        let plain = temp.path().join("plain");
+        std::fs::write(&plain, "").unwrap();
+        std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o644)).unwrap();
+        for bad in [
+            plain,
+            temp.path().to_path_buf(),
+            temp.path().join("missing"),
+        ] {
+            let err = find_chrome(Some(bad.as_os_str()), Some(path_var), &[]).unwrap_err();
+            assert!(
+                err.starts_with(&format!("{CHROME_PATH_ENV} is {}", bad.display())),
+                "{err}"
+            );
+            assert!(err.contains("unset it"), "{err}");
+        }
+
+        // An empty variable counts as not set
+        let found = find_chrome(Some("".as_ref()), Some(path_var), &[]);
+        assert_eq!(found, Ok(on_path.path().join("chromium")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn path_is_searched_in_order_before_the_known_paths() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        program_in(second.path(), "google-chrome");
+        let later_name = program_in(first.path(), "chrome");
+        let known_dir = tempfile::tempdir().unwrap();
+        let known = vec![program_in(known_dir.path(), "chrome").display().to_string()];
+        let path_var =
+            std::env::join_paths(["relative/dir".as_ref(), first.path(), second.path()]).unwrap();
+
+        // The first folder on PATH wins, whichever name it has
+        assert_eq!(find_chrome(None, Some(&path_var), &known), Ok(later_name));
+        // Without PATH, or with nothing on it, the known paths
         assert_eq!(
-            first_existing(&["/no/chrome", "/"]),
-            Some(PathBuf::from("/"))
+            find_chrome(None, None, &known),
+            Ok(PathBuf::from(&known[0]))
         );
-        assert_eq!(first_existing(&["/no/chrome"]), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_chrome_in_a_relative_folder_on_path_is_never_started() {
+        // A relative PATH entry would name a Chrome in whatever folder ref runs in
+        let path_var = std::ffi::OsString::from(".:relative");
+        let err = find_chrome(None, Some(&path_var), &[]).unwrap_err();
+        assert!(err.starts_with("Chrome/Chromium not found"), "{err}");
+    }
+
+    #[test]
+    fn not_found_names_everything_ref_looked_at() {
+        let known = vec!["/no/chrome".to_string(), "/no/chromium".to_string()];
+        let err = find_chrome(None, Some("/no/such/folder".as_ref()), &known).unwrap_err();
+        assert!(
+            err.contains(&format!("{CHROME_PATH_ENV} (not set)")),
+            "{err}"
+        );
+        assert!(
+            err.contains(&format!("{} in each folder on PATH", PATH_NAMES.join(", "))),
+            "{err}"
+        );
+        for path in &known {
+            assert!(err.contains(&format!("\n  {path}\n")), "{err}");
+        }
+        assert!(
+            err.ends_with(&format!("or set {CHROME_PATH_ENV} to the program.")),
+            "{err}"
+        );
+        // Every known path of this system is in the message
+        let err = not_found(&known_paths());
+        for path in known_paths() {
+            assert!(err.contains(&path), "{err}");
+        }
     }
 
     #[cfg(unix)]
