@@ -335,7 +335,11 @@ cargo install mollendorff-ref
 
 ## Requirements
 
-- Chrome or Chromium (for fetch, check-links, verify-refs, refresh-data)
+- Chrome or Chromium (for fetch, check-links, verify-refs, refresh-data, login and the MCP browser tools)
+
+ref starts the program named by the `REF_CHROME_PATH` environment variable when it is set, and refuses to start if that is not a program it can run, rather than use another Chrome.
+Otherwise it starts the first of `google-chrome-stable`, `google-chrome`, `chromium`, `chromium-browser` or `chrome` (`chrome.exe` on Windows) found in the folders on `PATH`, in order, then the first Chrome installed where it usually is (`/usr/bin` and the like on Linux, `/Applications` on macOS, `Program Files` on Windows).
+When it finds none, the error lists everything it looked at.
 - Rust toolchain (build from source only)
 
 ## License
