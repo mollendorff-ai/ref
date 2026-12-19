@@ -288,13 +288,7 @@ impl BrowserPool {
             request_timeout,
             proxy,
         } = options;
-        let chrome_path = chrome_path.context(
-            "Chrome/Chromium not found. Searched paths:\n  \
-             Linux: /usr/bin/google-chrome-stable, /usr/bin/google-chrome, /usr/bin/chromium-browser, /usr/bin/chromium\n  \
-             macOS: /Applications/Google Chrome.app/...\n  \
-             Windows: C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\n\
-             Please install Chrome or Chromium.",
-        )?;
+        let chrome_path = chrome_path.map_err(anyhow::Error::msg)?;
 
         // Reads /proc and removes folders: off the async workers
         let _ = tokio::task::spawn_blocking(sweep_orphans).await;
@@ -547,7 +541,7 @@ async fn close_gracefully(browser: &mut Browser) -> bool {
 /// How a pool starts Chrome
 pub(crate) struct StartOptions {
     /// Chrome's program, `None` when none was found
-    pub(crate) chrome: Option<PathBuf>,
+    pub(crate) chrome: std::result::Result<PathBuf, String>,
     /// Try Chrome's sandbox first (then once without it, if Chrome fails)
     pub(crate) sandbox: bool,
     /// The request budget of rule 6
@@ -918,7 +912,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn without_chrome_no_pool_starts() {
         let none = StartOptions {
-            chrome: None,
+            chrome: Err("Chrome/Chromium not found. ref looked at: nothing".to_string()),
             ..StartOptions::found()
         };
         let err = BrowserPool::start(1, FRESH, none).await.err().unwrap();
@@ -932,7 +926,7 @@ pub(crate) mod tests {
     async fn a_chrome_that_does_not_start_is_tried_without_its_sandbox_and_leaves_no_profile() {
         // `false` stands in for a Chrome that exits at once
         let failing = |sandbox| StartOptions {
-            chrome: Some(PathBuf::from("/usr/bin/false")),
+            chrome: Ok(PathBuf::from("/usr/bin/false")),
             sandbox,
             request_timeout: CHROME_REQUEST_TIMEOUT,
             proxy: None,

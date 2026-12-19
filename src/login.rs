@@ -84,10 +84,10 @@ pub fn run_login(args: &LoginArgs, out: &mut dyn std::io::Write) -> Result<()> {
     run_login_with(args, detect_chrome_path(), out)
 }
 
-/// [`run_login`] with the Chrome to start (`None` when none was found)
+/// [`run_login`] with the Chrome to start, or why none was found
 fn run_login_with(
     args: &LoginArgs,
-    chrome: Option<PathBuf>,
+    chrome: std::result::Result<PathBuf, String>,
     out: &mut dyn std::io::Write,
 ) -> Result<()> {
     let (dir, mut chrome) = login_command(args, chrome)?;
@@ -107,7 +107,10 @@ fn run_login_with(
 
 /// The profile folder to sign in with, and the Chrome command that opens it
 /// (not started), after everything that can be refused has been checked
-fn login_command(args: &LoginArgs, chrome: Option<PathBuf>) -> Result<(PathBuf, Command)> {
+fn login_command(
+    args: &LoginArgs,
+    chrome: std::result::Result<PathBuf, String>,
+) -> Result<(PathBuf, Command)> {
     let home = profile::home_dir();
     let from_env = profile::resolve(None)?;
     let dir = login_dir(args.profile.as_ref(), from_env.as_ref(), home.as_deref())?;
@@ -119,7 +122,7 @@ fn login_command(args: &LoginArgs, chrome: Option<PathBuf>) -> Result<(PathBuf, 
         }
     }
     prepare_saved_profile(&dir, home.as_deref())?;
-    let chrome = chrome.context("Chrome/Chromium not found")?;
+    let chrome = chrome.map_err(anyhow::Error::msg)?;
     let sandbox = want_sandbox(
         std::env::var(crate::browser::NO_SANDBOX_ENV)
             .ok()
@@ -190,7 +193,7 @@ mod tests {
             profile: Some(ProfileChoice::Folder(dir.path().join("profile"))),
             proxy: crate::proxy::ProxyArgs { proxy: Some(proxy) },
         };
-        let (folder, command) = login_command(&args, Some("/usr/bin/true".into())).unwrap();
+        let (folder, command) = login_command(&args, Ok("/usr/bin/true".into())).unwrap();
         assert_eq!(folder, dir.path().join("profile"));
         let seen: Vec<_> = command.get_args().map(|a| a.to_string_lossy()).collect();
         // Chrome knows `socks5`, which has the proxy look names up
@@ -213,7 +216,10 @@ mod tests {
             proxy: crate::proxy::ProxyArgs::default(),
         };
         let mut out = Vec::new();
-        let done = run_login_with(&args, chrome.map(PathBuf::from), &mut out);
+        let chrome = chrome
+            .map(PathBuf::from)
+            .ok_or_else(|| "Chrome/Chromium not found".to_string());
+        let done = run_login_with(&args, chrome, &mut out);
         (dir, done.map(|()| String::from_utf8(out).unwrap()))
     }
 
