@@ -8,6 +8,7 @@ All notable changes to Möllendorff Ref.
 
 - The README opens with what ref is for (reading pages you're signed in to, from a script or an agent, on your own machine) and what it is not, by design: not a browser driver, not a crawler, not OCR.
 - `docs/research/2026-12-16-competition.md` compares ref with other readers, crawlers and browser tools for agents, from their own docs.
+- `docs/research/2026-12-19-review-triage.md` triages a hands-on review of 1.13.0: seven defects reproduced and put on the roadmap in priority order, two not filed, with the evidence.
 
 ## [1.13.0] - 2026-12-15
 
