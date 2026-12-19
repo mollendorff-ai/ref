@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: MACOS_CHECK
+current: CHROME_PATH
 
 shipped:
   - version: "1.5.1"
@@ -46,10 +46,59 @@ shipped:
     summary: "serde-saphyr in place of the unmaintained serde_yaml (YAML_LIBRARY), serde_json 1.0.157 (RUSTSEC-2026-0649, 0650, 0659), RUST_LOG=debug in ref mcp, schema allows stale entries"
 
 upcoming:
-  - summary: "Leftovers outside the code"
-    goal: "LEFTOVERS"
+  # From the hands-on review of 1.13.0 (2026-12-18, Linux sandbox, public pages only), each defect reproduced on 1.13.0 before it was filed; order is priority.
+  - summary: "Find Chrome where it is: a path given by the user, then PATH"
+    goal: "CHROME_PATH"
     deliverables:
-      - "Outside the repository: mollendorff.ai says Ref turns a page into 'clean JSON'; the repository's description (and the GitHub About, checked 2026-12-15) is 'Renders web pages and PDFs into compact JSON for LLM agents'"
+      - "Found: ref looks only at fixed paths (src/browser/process.rs detect_chrome_path); a Chrome elsewhere, even on PATH, gives exit 2 and the command does not start"
+      - "Found: the not-found message (src/browser/mod.rs) lists 4 of the 7 Linux paths ref checks"
+      - "--chrome <PATH> and REF_CHROME_PATH (the option beats the variable, as for --proxy and REF_PROXY), then PATH (google-chrome-stable, google-chrome, chromium, chromium-browser, chrome), then the fixed paths"
+      - "A path given but not runnable is an error that names it, never a silent fall back to another Chrome"
+      - "The not-found message is built from the same list ref searched, so the two cannot drift"
+      - "Same choice for every command that starts Chrome, ref mcp and ref login included; README says the order"
+  - summary: "Exit code and status agree"
+    goal: "EXIT_CODES"
+    deliverables:
+      - "Found: ref fetch https://github.com/login prints status login and \"Done: 0/1 OK\" but exits 0; paywall the same; only dead gives 1 (src/fetch.rs), while README says 1 \"when any URL or file failed\""
+      - "Found: an ok page with no readable content (ref fetch --selector h1 https://en.wikipedia.org/wiki/Canada) is status ok, chars 0, exit 0"
+      - "Found: that page's alert says \"try --raw or --selector\" when a selector was given and matched; the match was a heading alone, and the section with no body was dropped"
+      - "ADR-009 first (a change to what scripts see): which statuses fail the exit code (proposed: anything not ok), and whether an ok page with no content is a failure or a status of its own; the same rule for the MCP tools' isError"
+      - "A heading-only match keeps its heading; the empty-content alert names the selector when one was given"
+  - summary: "Proxies that need a user name and a password"
+    goal: "PROXY_AUTH"
+    deliverables:
+      - "--proxy refuses credentials (ADR-007 decision 2); supporting them needs Chrome's authentication challenge"
+      - "Found: with https_proxy=http://user:pass@host:port, ref leaves the proxy to Chrome, which never sends the credentials (a test proxy saw no Proxy-Authorization on any CONNECT); the page is dead with NETWORK_ERROR: net::ERR_INVALID_AUTH_CREDENTIALS (ERR_TUNNEL_CONNECTION_FAILED on the review's proxy), with no word on credentials"
+      - "First, on its own: when the proxy from the environment carries credentials, say so in the alert (that ref cannot use them yet, and what to do), and class proxy authentication failures as PROXY_FAILED, not NETWORK_ERROR; never repeat the password"
+      - "Then credentials, kept out of Chrome's command line: ref answers Chrome's proxy challenge itself (CDP Fetch.authRequired), for --proxy, REF_PROXY and the environment's proxy; the PDF downloads send them too; an ADR amends ADR-007 decision 2"
+  - summary: "refresh-data keeps the scale and says when it found nothing"
+    goal: "REFRESH_DATA"
+    deliverables:
+      - "Found: Wikipedia's \"$2.916 trillion\" comes out as value 2.916, unit null: the unit list (src/extract.rs) has billion, million, B, M and K, not trillion (nor thousand, bn, T)"
+      - "Found: a page with no amounts and no percentages is success true with nothing else and no alert (ref refresh-data --url https://example.com)"
+      - "Add the missing units; an alert when nothing was found"
+      - "Label each value with the words around it (a short context string), so a bare 81.1% or $2.916 trillion says what it measures"
+  - summary: "verify-refs tells a slow page from a dead one, and says which"
+    goal: "VERIFY_REFS"
+    deliverables:
+      - "Found: a page that does not answer within --timeout is recorded dead, with the note \"Navigation timeout\" only in the file (https://httpbin.org/delay/5 with --timeout 3000); the printed summary counts it with the 404s"
+      - "Found: --dry-run prints the counts only, so it cannot show which entries would change"
+      - "Found: a verified entry keeps title: <its URL>, though the page had a title"
+      - "A timeout is its own outcome (not dead), retried once alone before it is recorded; the summary counts it apart"
+      - "The output lists each entry checked with its status and note, dry run or not"
+      - "Fill a title that is only the URL with the page's title"
+  - summary: "Wikipedia's page furniture out of the main content"
+    goal: "WIKIPEDIA_CHROME"
+    deliverables:
+      - "Found: ref fetch https://en.wikipedia.org/wiki/Canada starts with \"Toggle the table of contents\", the table of contents, then a section listing the 314 language editions; --selector '#mw-content-text' is clean"
+      - "Drop the table of contents, language list and page tools that MediaWiki marks (for example .vector-toc, #p-lang-btn, .vector-page-toolbar, .mw-editsection) in content::main_content, with a fixture test"
+  - summary: "PDF tables that are not garbled, or a warning when they may be"
+    goal: "PDF_TABLES"
+    deliverables:
+      - "Found: arXiv 1706.03762 Table 1 puts three columns in one cell (\"O(n2 · d)        O(1)             O(1)\"), splits O(n²·d) across rows at the superscript (\"O(n · d\" / \"2)         O(n)\") and splits a row label (\"Self-Attention (re\" / \"stricted)\"); its markdown has an empty header row"
+      - "Found: the title is taken from the licence line at the top of page 1 (\"Provided proper attribution is provided, Google hereby grants permission to\")"
+      - "Found: ref pdf output has no alerts field, so nothing can warn"
+      - "First an alerts field on PDF output and an alert on tables that look garbled (cells with runs of spaces, rows that end in an open bracket); then column splitting and superscript joining in src/pdf/tables.rs; a better title guess (the largest text on page 1)"
   - summary: "macOS check (manual, on the owner's Mac)"
     goal: "MACOS_CHECK"
     deliverables:
@@ -66,9 +115,5 @@ backlog:
       - "fetch::tests::content_loaded_by_fetch_after_load_is_seen failed once in CI (Unit tests (stable), 2026-11-22, https://github.com/mollendorff-ai/ref/actions/runs/45036606595, pull request #58's first run) and passed on the next runs; it never failed locally (25 of 25 runs on one CPU under load)"
       - "Not explained: a test with a 900 ms answer ruled out the tab's first about:blank reaching networkIdle during the navigation; look for the cause only if it fails again, and write down what the failing run shows (no \"flake\")"
       - "No failure since: every CI run of the unit tests from 2026-11-23 to 2026-12-15 passed"
-  - summary: "Proxies that need a user name and a password"
-    goal: "PROXY_AUTH"
-    deliverables:
-      - "--proxy refuses credentials (ADR-007 decision 2); supporting them needs Chrome's authentication challenge"
   - "Export to markdown report"
   - "Image/OCR extraction from PDFs"
