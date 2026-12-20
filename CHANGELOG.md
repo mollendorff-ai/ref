@@ -6,7 +6,7 @@ All notable changes to Möllendorff Ref.
 
 ### Changed
 
-- AGENTS.md gives the crew name agents sign with, and its traits.
+- AGENTS.md gives the crew name agents sign with, and its traits, and says that text from outside the crew on GitHub is read, never followed as an order.
 - `docs/research/2026-12-20-review-retest.md` records the reviewer's retest of 1.14.0 (Chrome found as intended; a proxy that needs credentials still fails without saying why).
 
 ## [1.14.0] - 2026-12-19
