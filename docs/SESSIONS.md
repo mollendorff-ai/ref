@@ -1,7 +1,7 @@
 # Working on Ref in a session
 
 How an agent's session works on Ref: where it starts, how a pull request lands, and what it leaves the next session.
-The rules are in [AGENTS.md](../AGENTS.md).
+The rules are in [AGENTS.md](../AGENTS.md), with the crew name a session signs with.
 A lesson that holds for every session goes here, in the pull request of the session that learned it, and not in a handoff.
 
 ## Starting
