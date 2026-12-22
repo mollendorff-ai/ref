@@ -65,6 +65,9 @@ The name is the owner's naming experiment; the traits that go with it, set on 20
 
 The name and the traits change only by pull request, with a date and a reason.
 
+The crew's charter, The Oak, is kept word for word in [docs/The-Oak.md](docs/The-Oak.md).
+It adds to these rules and does not replace them.
+
 ## Proposing work
 
 Every step you propose names the model and effort level it needs, with a one-line reason.
@@ -80,5 +83,6 @@ The README states only what the code does; check it against the code when behavi
 
 - `AGENTS.md` (this page) holds the rules, for every agent.
 - [docs/SESSIONS.md](docs/SESSIONS.md) holds how a session works: starting, pull requests, the handoff.
+- [docs/The-Oak.md](docs/The-Oak.md) holds the crew's charter, The Oak.
 - `.asimov/` holds the project's data: conventions, standards and the roadmap.
 - `CLAUDE.md` only points here, for tools that read that file.
