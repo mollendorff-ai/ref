@@ -543,7 +543,13 @@ mod tests {
             }
             return;
         }
-        let proxy = format!("http://someone:secret@{}", serve_sign_in_proxy());
+        // One variable without credentials, read first, and one with them:
+        // a single one with credentials is enough for the alert
+        let address = serve_sign_in_proxy();
+        let (plain, signed) = (
+            format!("http://{address}"),
+            format!("http://someone:secret@{address}"),
+        );
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child.args([
             "--exact",
@@ -557,8 +563,8 @@ mod tests {
         }
         let ran = child
             .env(SIGN_IN_CHILD, "1")
-            .env("http_proxy", &proxy)
-            .env("https_proxy", &proxy)
+            .env("http_proxy", &plain)
+            .env("https_proxy", &signed)
             .output()
             .unwrap();
         let shown = String::from_utf8_lossy(&ran.stdout);
