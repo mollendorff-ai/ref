@@ -89,6 +89,9 @@ struct Chrome {
     request_timeout: Duration,
     /// The proxy it was started with, to name in a page that cannot load through it
     proxy: Option<String>,
+    /// Started with no proxy, while the environment's proxy carries a user
+    /// name or password, which Chrome never sends (`PROXY_AUTH`)
+    environment_credentials: bool,
 }
 
 impl Chrome {
@@ -334,6 +337,7 @@ impl BrowserPool {
             stopped: std::sync::atomic::AtomicBool::new(false),
             request_timeout,
             proxy: proxy.as_ref().map(|p| p.as_str().to_string()),
+            environment_credentials: proxy.is_none() && crate::proxy::environment_has_credentials(),
         });
         listen(handler, Arc::downgrade(&chrome));
 

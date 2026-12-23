@@ -146,6 +146,9 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
   Without either, ref chooses no proxy and those defaults stay as they are.
 - Addresses on this machine (`localhost`, `127.0.0.1`, `::1`) never go through the proxy, for pages and downloads alike.
 - A page that cannot load because the proxy cannot be reached is `dead` with an alert like `PROXY_FAILED: net::ERR_PROXY_CONNECTION_FAILED (proxy http://127.0.0.1:3128)`, not a fact about the site.
+- Chrome never sends a user name or password from the proxy variables, so a proxy that needs them refuses the page.
+  The page is `dead` with a `PROXY_FAILED` alert that says the proxy from the environment has a user name or password ref cannot send yet, without repeating them.
+  Meanwhile, a local proxy that adds the credentials, with `REF_PROXY` pointed at it, works.
 - Over MCP the proxy belongs to the server: `ref mcp --proxy ...` sends the pages and PDF downloads of every tool through it.
   A call cannot choose another one, because the server's Chrome is started once with it.
 - `ref login --proxy ...` opens the sign-in window through the same proxy, since sites often tie a session to the address it was made from.
