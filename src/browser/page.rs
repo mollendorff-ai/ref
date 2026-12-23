@@ -123,7 +123,11 @@ impl BrowserPage {
 
         let error = match nav_result {
             Ok(Ok(_)) => None,
-            Ok(Err(e)) => Some(describe_error(&e.to_string(), self.chrome.proxy.as_deref())),
+            Ok(Err(e)) => Some(describe_error(
+                &e.to_string(),
+                self.chrome.proxy.as_deref(),
+                self.chrome.environment_credentials,
+            )),
             Err(_) => Some("Navigation timeout".to_string()),
         };
         if let Some(error) = error {
@@ -320,10 +324,24 @@ impl PageResult {
 /// Turn a Chrome navigation error into a short, stable label plus the raw
 /// message. A failure of the proxy names it (`proxy` is the one ref passed to
 /// Chrome, else Chrome used the environment's), so it is not read as the site's.
-fn describe_error(error: &str, proxy: Option<&str>) -> String {
-    if error.contains("ERR_PROXY") || error.contains("ERR_TUNNEL_CONNECTION_FAILED") {
-        let which = proxy.unwrap_or("from the environment");
-        return format!("PROXY_FAILED: {error} (proxy {which})");
+/// When the environment's proxy carries a user name or password
+/// (`environment_credentials`), which Chrome never sends, the alert says so,
+/// without repeating them; a refused sign-in is the proxy's failure then too.
+fn describe_error(error: &str, proxy: Option<&str>, environment_credentials: bool) -> String {
+    let proxy_refused =
+        error.contains("ERR_PROXY") || error.contains("ERR_TUNNEL_CONNECTION_FAILED");
+    let sign_in_refused = error.contains("ERR_INVALID_AUTH_CREDENTIALS")
+        && (proxy.is_some() || environment_credentials);
+    if proxy_refused || sign_in_refused {
+        return match proxy {
+            Some(which) => format!("PROXY_FAILED: {error} (proxy {which})"),
+            None if environment_credentials => format!(
+                "PROXY_FAILED: {error} (proxy from the environment, which has a user name \
+                 or password that ref cannot send yet: unset the proxy variables, use a \
+                 proxy that needs none, or point REF_PROXY at a local proxy that adds them)"
+            ),
+            None => format!("PROXY_FAILED: {error} (proxy from the environment)"),
+        };
     }
     let label = if error.contains("ERR_NAME_NOT_RESOLVED") {
         "DNS_FAILED"
@@ -372,12 +390,44 @@ mod tests {
 
     #[test]
     fn test_describe_error() {
-        assert!(describe_error("net::ERR_NAME_NOT_RESOLVED", None).starts_with("DNS_FAILED: "));
-        assert!(describe_error("ERR_CONNECTION_REFUSED", None).starts_with("CONNECTION_REFUSED: "));
-        assert!(describe_error("net::ERR_TIMED_OUT", None).starts_with("TIMEOUT: "));
-        assert!(describe_error("net::ERR_CERT_DATE_INVALID", None).starts_with("SSL_ERROR: "));
-        assert!(describe_error("random error", None).starts_with("NETWORK_ERROR: "));
-        assert!(describe_error("random error", None).ends_with("random error"));
+        assert!(
+            describe_error("net::ERR_NAME_NOT_RESOLVED", None, false).starts_with("DNS_FAILED: ")
+        );
+        assert!(describe_error("ERR_CONNECTION_REFUSED", None, false)
+            .starts_with("CONNECTION_REFUSED: "));
+        assert!(describe_error("net::ERR_TIMED_OUT", None, false).starts_with("TIMEOUT: "));
+        assert!(
+            describe_error("net::ERR_CERT_DATE_INVALID", None, false).starts_with("SSL_ERROR: ")
+        );
+        assert!(describe_error("random error", None, false).starts_with("NETWORK_ERROR: "));
+        assert!(describe_error("random error", None, false).ends_with("random error"));
+    }
+
+    #[test]
+    fn a_proxy_that_refuses_the_sign_in_is_the_proxys_failure() {
+        // PROXY_AUTH: a proxy refuses a missing sign-in with either error,
+        // depending on how it answers
+        let tunnel = "net::ERR_TUNNEL_CONNECTION_FAILED";
+        let auth = "net::ERR_INVALID_AUTH_CREDENTIALS";
+        for error in [tunnel, auth] {
+            let alert = describe_error(error, None, true);
+            assert!(alert.starts_with(&format!("PROXY_FAILED: {error} (proxy from the environment, which has a user name or password that ref cannot send yet")), "{alert}");
+            assert!(alert.contains("REF_PROXY"), "{alert}");
+            let given = describe_error(error, Some("http://h:3128"), false);
+            assert_eq!(
+                given,
+                format!("PROXY_FAILED: {error} (proxy http://h:3128)")
+            );
+        }
+        assert_eq!(
+            describe_error(tunnel, None, false),
+            format!("PROXY_FAILED: {tunnel} (proxy from the environment)")
+        );
+        // With no proxy known to need a sign-in, it stays a network error
+        assert_eq!(
+            describe_error(auth, None, false),
+            format!("NETWORK_ERROR: {auth}")
+        );
     }
 
     fn main_document_status(docs: &[DocumentResponse], main_frame: Option<&str>) -> Option<u16> {

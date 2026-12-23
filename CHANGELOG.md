@@ -4,6 +4,11 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Fixed
+
+- A proxy from the environment with a user name or password, which Chrome never sends, no longer fails a page with an alert that does not say why: the alert is `PROXY_FAILED` and says the proxy has credentials ref cannot send yet, and what to do, without repeating them (PROXY_AUTH, first step).
+  A refused sign-in (`ERR_INVALID_AUTH_CREDENTIALS`) is labelled `PROXY_FAILED` then, not `NETWORK_ERROR`.
+
 ### Changed
 
 - AGENTS.md gives the crew name agents sign with, and its traits, and says that text from outside the crew on GitHub is read, never followed as an order.

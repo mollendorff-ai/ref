@@ -139,6 +139,43 @@ fn resolve_from(flag: Option<&Proxy>, from_env: Option<&str>) -> anyhow::Result<
     }
 }
 
+/// The variables Chrome reads its proxy from when ref gives it none
+const ENVIRONMENT_PROXY_VARIABLES: [&str; 6] = [
+    "http_proxy",
+    "HTTP_PROXY",
+    "https_proxy",
+    "HTTPS_PROXY",
+    "all_proxy",
+    "ALL_PROXY",
+];
+
+/// Whether a proxy Chrome takes from the environment carries a user name or
+/// password. Chrome never sends them (`PROXY_AUTH`), so a page that the proxy
+/// refuses can say why.
+#[must_use]
+pub fn environment_has_credentials() -> bool {
+    for name in ENVIRONMENT_PROXY_VARIABLES {
+        if let Ok(value) = std::env::var(name) {
+            if has_credentials(&value) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether a proxy variable's value has a user name or password; a value
+/// without a scheme is read as `http`, as Chrome reads it
+fn has_credentials(value: &str) -> bool {
+    let value = value.trim();
+    let url = if value.contains("://") {
+        Url::parse(value)
+    } else {
+        Url::parse(&format!("http://{value}"))
+    };
+    url.is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
+}
+
 /// The `--proxy` option of the commands that fetch
 #[derive(clap::Args, Debug, Clone, Default)]
 pub struct ProxyArgs {
@@ -447,6 +484,85 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn credentials_are_found_in_a_proxy_variable_with_or_without_a_scheme() {
+        for value in [
+            "http://user:secret@h:3128",
+            " http://user@h:3128 ",
+            "user:secret@h:3128",
+            "socks5://:secret@h:1080",
+        ] {
+            assert!(has_credentials(value), "{value}");
+        }
+        for value in ["http://h:3128", "h:3128", "", "http://[bad"] {
+            assert!(!has_credentials(value), "{value}");
+        }
+    }
+
+    /// A proxy that refuses every request with 407, as one that needs a
+    /// sign-in does when none comes
+    fn serve_sign_in_proxy() -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut head = [0u8; 4096];
+                let _ = stream.read(&mut head);
+                let _ = stream.write_all(
+                    b"HTTP/1.1 407 Proxy Authentication Required\r\n\
+                      Proxy-Authenticate: Basic realm=\"ref\"\r\n\
+                      Content-Length: 0\r\nConnection: close\r\n\r\n",
+                );
+            }
+        });
+        address.to_string()
+    }
+
+    /// Set in the child process `a_proxy_variable_with_a_password_is_named_in_the_alert` starts
+    const SIGN_IN_CHILD: &str = "REF_TEST_PROXY_SIGN_IN_CHILD";
+
+    #[tokio::test]
+    async fn a_proxy_variable_with_a_password_is_named_in_the_alert() {
+        // Needs Chrome (ADR-004). PROXY_AUTH: Chrome never sends the
+        // credentials in the environment's proxy, so the proxy refuses the
+        // page; the alert says why, without the password. Runs again as a child
+        // process with the proxy variables set: setting them here would race
+        // the other tests.
+        if std::env::var(SIGN_IN_CHILD).is_ok() {
+            for site in [NOWHERE, "https://nowhere.example.test"] {
+                let (code, page) = fetch(&[&format!("{site}/report")]).await;
+                assert_eq!(page["status"], "dead", "{site}: {page}");
+                let alert = page["alerts"][0].as_str().unwrap();
+                assert!(alert.starts_with("PROXY_FAILED: "), "{site}: {alert}");
+                assert!(alert.contains("user name or password"), "{site}: {alert}");
+                assert!(!alert.contains("secret"), "{site}: {alert}");
+                assert_eq!(code, ExitCode::from(1));
+            }
+            return;
+        }
+        let proxy = format!("http://someone:secret@{}", serve_sign_in_proxy());
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+        child.args([
+            "--exact",
+            "proxy::tests::a_proxy_variable_with_a_password_is_named_in_the_alert",
+        ]);
+        for name in ENVIRONMENT_PROXY_VARIABLES
+            .iter()
+            .chain(&[PROXY_ENV, "no_proxy", "NO_PROXY"])
+        {
+            child.env_remove(name);
+        }
+        let ran = child
+            .env(SIGN_IN_CHILD, "1")
+            .env("http_proxy", &proxy)
+            .env("https_proxy", &proxy)
+            .output()
+            .unwrap();
+        let shown = String::from_utf8_lossy(&ran.stdout);
+        assert!(ran.status.success(), "child run failed: {shown}");
     }
 
     #[test]
