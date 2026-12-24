@@ -4,6 +4,20 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Changed
+
+- **Exit codes:** `ref fetch` and `ref pdf` exit `1` when any page is not `ok`; a login page, a paywall and a redirect to another host exited `0` (EXIT_CODES, ADR-009).
+  A script that relied on `0` for those now sees `1`.
+- A page in which ref finds no text and no code block has the new status `empty`; it was `ok` with `chars` 0.
+  A PDF without extractable text is `empty` too; it was `dead`.
+- Over MCP, `ref_fetch`, `ref_pdf` and `ref_refresh_data` set `isError` when nothing the call asked for could be read; the JSON still says why.
+
+### Fixed
+
+- `--selector` on a heading returns the heading; it was dropped, with an alert that suggested `--selector`.
+  When the matched element holds nothing readable, the alert names the selector.
+- A page with code blocks and no other text no longer gets the "No readable content" alert.
+
 ## [1.14.1] - 2026-12-24
 
 ### Fixed

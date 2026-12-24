@@ -275,6 +275,18 @@ fn json_result(json: serde_json::Result<String>) -> std::result::Result<CallTool
     }
 }
 
+/// A result marked as the tool's error (`isError`) when nothing the call asked
+/// for could be read (ADR-009); the JSON still says why
+fn marked(
+    result: std::result::Result<CallToolResult, ErrorData>,
+    ok: usize,
+    asked: usize,
+) -> std::result::Result<CallToolResult, ErrorData> {
+    let mut result = result?;
+    result.is_error = Some(ok == 0 && asked > 0);
+    Ok(result)
+}
+
 #[tool_router]
 impl RefMcpServer {
     /// Render web pages in headless Chrome and return structured JSON: sections (lists and tables as Markdown), links, code blocks, HTTP status and a truncated flag.
@@ -311,11 +323,12 @@ impl RefMcpServer {
             .await
             .map_err(browser_err)?;
 
-        json_result(if pages.len() == 1 {
+        let json = json_result(if pages.len() == 1 {
             serde_json::to_string(&pages[0])
         } else {
             serde_json::to_string(&pages)
-        })
+        });
+        marked(json, fetch::count_ok(&pages), pages.len())
     }
 
     /// Extract text, tables, and headings from PDF files or URLs.
@@ -340,11 +353,13 @@ impl RefMcpServer {
             results.push(page);
         }
 
-        json_result(if results.len() == 1 {
+        let json = json_result(if results.len() == 1 {
             serde_json::to_string(&results[0])
         } else {
             serde_json::to_string(&results)
-        })
+        });
+        let ok = fetch::count_ok(results.iter().map(|p| &p.base));
+        marked(json, ok, results.len())
     }
 
     /// Validate URL health using headless Chrome (returns status codes and redirect info).
@@ -473,7 +488,8 @@ impl RefMcpServer {
                 .await
                 .map_err(browser_err)?
         };
-        json_result(serde_json::to_string(&report))
+        let json = json_result(serde_json::to_string(&report));
+        marked(json, report.ok, urls.len())
     }
 }
 
@@ -1046,6 +1062,7 @@ mod tests {
             }))
             .await
             .unwrap();
+        assert_eq!(fetched.is_error, Some(true));
         assert_eq!(text(fetched)["status"], "dead");
         assert_eq!(
             server.pool.lock().await.pool.as_ref().unwrap().profile,
@@ -1068,6 +1085,8 @@ mod tests {
             }))
             .await
             .unwrap();
+        // Finding a dead link is what the tool is for, not its error
+        assert_eq!(checked.is_error, Some(false));
         assert_eq!(text(checked)["failed"], 1);
 
         let refreshed = server
@@ -1078,6 +1097,7 @@ mod tests {
             }))
             .await
             .unwrap();
+        assert_eq!(refreshed.is_error, Some(true));
         assert_eq!(text(refreshed)["failed"], 1);
 
         let verified = server
@@ -1100,8 +1120,8 @@ mod tests {
     async fn test_ref_pdf_tool_call() {
         let server = RefMcpServer::new(std::env::current_dir().unwrap(), None);
 
-        // Call with a non-existent file — should return success with error in JSON body
-        // (tool-level errors are returned as JSON in CallToolResult, not MCP errors)
+        // A missing file is the tool's error (isError) with the reason in its
+        // JSON, not a protocol error
         let params = PdfParams {
             files: vec!["nonexistent_test_file.pdf".to_string()],
         };
@@ -1112,6 +1132,7 @@ mod tests {
             "Tool should not return MCP error for missing file"
         );
         let call_result = result.unwrap();
+        assert_eq!(call_result.is_error, Some(true));
 
         // The result is JSON with an error status
         assert_eq!(
@@ -1268,7 +1289,10 @@ mod tests {
         let params = PdfParams {
             files: vec![format!("{site}/report.pdf"), "missing.pdf".into()],
         };
-        let read = text(&server.ref_pdf(Parameters(params)).await.unwrap());
+        let result = server.ref_pdf(Parameters(params)).await.unwrap();
+        // One of the two was read, so the call is not an error
+        assert_eq!(result.is_error, Some(false));
+        let read = text(&result);
         assert_eq!(read[0]["status"], "ok", "{read}");
         assert_eq!(read[1]["status"], "dead", "{read}");
     }

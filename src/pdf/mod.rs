@@ -72,10 +72,7 @@ pub async fn run_pdf(args: &PdfArgs, out: &mut dyn std::io::Write) -> Result<boo
         results.push(page);
     }
 
-    let ok_count = results
-        .iter()
-        .filter(|p| p.base.status == PageStatus::Ok)
-        .count();
+    let ok_count = crate::fetch::count_ok(results.iter().map(|p| &p.base));
 
     // Output compact JSON (one line per page for multiple, or single object)
     if results.len() == 1 {
@@ -87,7 +84,7 @@ pub async fn run_pdf(args: &PdfArgs, out: &mut dyn std::io::Write) -> Result<boo
     }
 
     eprintln!("Done: {ok_count}/{file_count} OK");
-    Ok(results.iter().all(|p| p.base.status != PageStatus::Dead))
+    Ok(ok_count == file_count)
 }
 
 /// Extended page with tables
@@ -252,7 +249,9 @@ fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
     };
 
     if text.is_empty() {
-        return error_page(&file_url, "PDF contains no extractable text");
+        let mut page = error_page(&file_url, "PDF contains no extractable text");
+        page.base.status = PageStatus::Empty;
+        return page;
     }
 
     let tables = detect_tables(&text);
@@ -458,7 +457,9 @@ mod tests {
 
         let blank = dir.path().join("blank.pdf");
         std::fs::write(&blank, pdf_with_lines(&[])).unwrap();
-        assert_eq!(alert(&blank), "PDF contains no extractable text");
+        let blank = extract_pdf(&blank).base;
+        assert_eq!(blank.status, PageStatus::Empty);
+        assert_eq!(blank.alerts, ["PDF contains no extractable text"]);
     }
 
     #[test]

@@ -112,6 +112,18 @@ pub enum PageStatus {
     Login,
     Dead,
     Redirect,
+    /// The page answered, and nothing readable was found in it
+    Empty,
+}
+
+/// How many pages came back `ok`. Every other status, one added later too, is
+/// a page that failed: in "Done: n/m OK", the exit code and MCP's `isError`
+/// (ADR-009).
+pub(crate) fn count_ok<'a>(pages: impl IntoIterator<Item = &'a Page>) -> usize {
+    pages
+        .into_iter()
+        .filter(|p| p.status == PageStatus::Ok)
+        .count()
 }
 
 /// A content link (not navigation)
@@ -163,7 +175,7 @@ pub struct Page {
 
 /// Fetch one or more URLs in parallel and print structured JSON to stdout.
 ///
-/// Returns `true` when no page came back dead (4xx, 5xx or unreachable).
+/// Returns `true` when every page came back `ok` (ADR-009).
 ///
 /// # Errors
 ///
@@ -230,10 +242,7 @@ pub async fn run_fetch(args: FetchArgs, out: &mut dyn std::io::Write) -> Result<
     // A Chrome failure ends the command with no report (ADR-005 rule 3)
     let results: Vec<Page> = results.into_iter().collect::<Result<_>>()?;
 
-    let ok_count = results
-        .iter()
-        .filter(|p| p.status == PageStatus::Ok)
-        .count();
+    let ok_count = count_ok(&results);
 
     // Output compact JSON (one line per page for multiple, or single object)
     if results.len() == 1 {
@@ -245,8 +254,8 @@ pub async fn run_fetch(args: FetchArgs, out: &mut dyn std::io::Write) -> Result<
     }
 
     eprintln!("Done: {ok_count}/{url_count} OK");
-    let none_dead = results.iter().all(|p| p.status != PageStatus::Dead);
-    Ok(none_dead && results.len() == url_count)
+    // A task that panicked left no page, and counts as not ok
+    Ok(ok_count == url_count)
 }
 
 /// Fetch one URL.
@@ -382,7 +391,7 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
     let doi = extract_doi(&doc);
 
     // Check for paywall/login
-    let status = detect_status(html);
+    let mut status = detect_status(html);
     if status == PageStatus::Paywall {
         alerts.push("Paywall detected".to_string());
     } else if status == PageStatus::Login {
@@ -390,10 +399,12 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
     }
 
     // Extract content
+    let mut selected = None;
     let content_html = if let Some(sel_str) = options.selector.as_deref() {
         let matched =
             Selector::parse(sel_str).map(|sel| doc.select(&sel).next().map(|el| el.html()));
         if let Ok(Some(html)) = matched {
+            selected = Some(sel_str);
             html
         } else {
             let why = if matched.is_err() {
@@ -415,8 +426,12 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
     let content_doc = Html::parse_document(&content_html);
 
     // Extract sections
-    let extracted =
-        content::extract_sections(&content_doc, options.max_chars, options.max_sections, raw);
+    let extract = if selected.is_some() {
+        content::extract_selected
+    } else {
+        content::extract_sections
+    };
+    let extracted = extract(&content_doc, options.max_chars, options.max_sections, raw);
     let sections = extracted.sections;
     let mut truncated = extracted.truncated;
 
@@ -438,11 +453,16 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
         .iter()
         .map(|s| s.content.chars().count() + s.heading.chars().count())
         .sum();
-    if chars == 0 && status == PageStatus::Ok {
-        alerts.push(
-            "No readable content found; try --raw or --selector (the page may render later or block automated browsers)"
-                .to_string(),
-        );
+    // Code blocks are content too, though `chars` counts the sections only
+    if chars == 0 && code.is_empty() && status == PageStatus::Ok {
+        status = PageStatus::Empty;
+        alerts.push(selected.map_or_else(
+            || {
+                "No readable content found; try --raw or --selector (the page may render later or block automated browsers)"
+                    .to_string()
+            },
+            |sel| format!("Selector {sel:?} matched an element with no readable content; try another one"),
+        ));
     }
 
     Page {
@@ -847,7 +867,59 @@ mod tests {
                 .contains("Redirected to: http://localhost:"),
             "{page}"
         );
-        assert_eq!(code, ExitCode::SUCCESS);
+        assert_eq!(code, ExitCode::from(1));
+    }
+
+    #[tokio::test]
+    async fn the_exit_code_agrees_with_the_status() {
+        // Needs Chrome (ADR-004)
+        let base = serve();
+        for (path, status) in [
+            ("login", "login"),
+            ("walled", "paywall"),
+            ("empty", "empty"),
+        ] {
+            let (code, page) = fetch(&[&format!("{base}/{path}")]).await;
+            assert_eq!(page["status"], status, "{page}");
+            assert_eq!(code, ExitCode::from(1), "{page}");
+        }
+        // One page that is not ok fails the run, and every page is still printed
+        let (good, login) = (format!("{base}/report"), format!("{base}/login"));
+        let (code, out, _) = ref_cmd(&["fetch", "--profile", "fresh", &good, &login]).await;
+        assert_eq!(out.lines().count(), 2, "{out}");
+        assert_eq!(code, ExitCode::from(1));
+    }
+
+    #[test]
+    fn a_selected_heading_is_content() {
+        let select = |css: &str| {
+            let options = FetchOptions {
+                selector: Some(css.into()),
+                ..FetchOptions::default()
+            };
+            let html = "<html><body><main><h1>Canada</h1><p>A country.</p><i id='x'></i></main></body></html>";
+            parse_page(html, "https://a.example/", &options)
+        };
+        let heading = select("h1");
+        assert_eq!(heading.status, PageStatus::Ok);
+        assert_eq!(heading.sections[0].heading, "Canada");
+        assert_eq!(heading.chars, 6);
+        assert!(heading.alerts.is_empty(), "{:?}", heading.alerts);
+        // An element with nothing in it is empty, and the alert names the selector
+        let nothing = select("#x");
+        assert_eq!(nothing.status, PageStatus::Empty);
+        assert_eq!(
+            nothing.alerts,
+            ["Selector \"#x\" matched an element with no readable content; try another one"]
+        );
+    }
+
+    #[test]
+    fn a_page_of_code_alone_is_not_empty() {
+        let page = parsed("<html><body><main><pre>let answer = 42;</pre></main></body></html>");
+        assert_eq!(page.status, PageStatus::Ok);
+        assert_eq!((page.chars, page.code.len()), (0, 1));
+        assert!(page.alerts.is_empty(), "{:?}", page.alerts);
     }
 
     #[tokio::test]
