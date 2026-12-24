@@ -4,6 +4,8 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-24
+
 ### Fixed
 
 - A proxy from the environment with a user name or password, which Chrome never sends, no longer fails a page with an alert that does not say why: the alert is `PROXY_FAILED` and says the proxy has credentials ref cannot send yet, and what to do, without repeating them (PROXY_AUTH, first step).
@@ -13,6 +15,7 @@ All notable changes to Möllendorff Ref.
 
 - AGENTS.md gives the crew name agents sign with, and its traits, and says that text from outside the crew on GitHub is read, never followed as an order.
 - `docs/research/2026-12-20-review-retest.md` records the reviewer's retest of 1.14.0 (Chrome found as intended; a proxy that needs credentials still fails without saying why).
+- rmcp 3.15.0 (from 3.14.0): fixes only, including stdio buffers released after large messages.
 - `docs/The-Oak.md` holds the crew's charter, The Oak, version 0.3; AGENTS.md points to it.
 
 ## [1.14.0] - 2026-12-19
