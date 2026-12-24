@@ -78,6 +78,7 @@ An agent using these tools browses those sites as you.
 
 All tools return JSON in `CallToolResult` content.
 Error responses use MCP error codes (invalid params, internal error).
+`ref_fetch`, `ref_pdf` and `ref_refresh_data` set `isError` when nothing the call asked for could be read, with the reason still in the JSON; when some pages were read, look at each one's own status ([ADR-009](adr/ADR-009-EXIT-CODES.md)).
 
 File paths (`ref_pdf` local files, `ref_scan`, `ref_verify_refs`, `ref_refresh_data`'s `file`) must stay inside the workspace: the directory the server was started in, or `ref mcp --root <folder>`.
 Absolute paths elsewhere, `..`, symlinks that lead outside (including files matched by a `ref_scan` glob) and symlinks to missing files are refused with an invalid-params error.
@@ -94,7 +95,7 @@ Only `http` and `https` URLs are fetched.
 
 Render web pages via headless Chrome and return structured JSON.
 URLs in one call are fetched concurrently, up to `parallel` tabs.
-Each page reports `status`, `http` when the server answered, and `"truncated": true` when content was cut.
+Each page reports `status` (`ok`, `dead`, `redirect`, `paywall`, `login` or `empty`), `http` when the server answered, and `"truncated": true` when content was cut.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

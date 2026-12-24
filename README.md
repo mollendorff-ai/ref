@@ -83,8 +83,9 @@ ref fetch https://example.com/report 2>/dev/null | jq .
 
 ### Status and HTTP code
 
-`status` is one of `ok`, `dead`, `redirect`, `paywall` or `login`; `http` is the HTTP status of the main document as Chrome received it.
+`status` is one of `ok`, `dead`, `redirect`, `paywall`, `login` or `empty`; `http` is the HTTP status of the main document as Chrome received it.
 Any 4xx or 5xx response is `dead`.
+`empty` means the page answered and ref found no text and no code block in it; a PDF without extractable text is `empty` too.
 A page is `paywall` or `login` only when there is a real sign of a wall: `isAccessibleForFree: false` in the page's JSON-LD or microdata, a wall overlay element, or wall wording or a password field on a page with little readable text.
 A page that only mentions the property, in its text or in other scripts, is not a wall.
 
@@ -97,7 +98,7 @@ A cut section has `"truncated": true`, the page has `"truncated": true`, and an 
 ref fetch --max-chars 0 --max-sections 0 https://example.com/long-article   # no limits
 ```
 
-Other alerts say when nothing readable was found, when `--selector` matched nothing (ref then returns the main content), and when a URL turned out to be a PDF (ref then extracts it as `ref pdf` would).
+Other alerts say when nothing readable was found (naming the selector, when one matched), when `--selector` matched nothing (ref then returns the main content), and when a URL turned out to be a PDF (ref then extracts it as `ref pdf` would).
 
 Set the user agent with `--user-agent` (on `fetch` and `check-links`).
 By default ref sends Chrome's own user agent plus `mollendorff-ref/<version>`; the option replaces it with exactly the text you give, for pages and PDF downloads.
@@ -115,6 +116,8 @@ Extract one element with `--selector`:
 ```bash
 ref fetch --selector "#pricing-table" https://example.com 2>/dev/null | jq .
 ```
+
+A selector that matches a heading alone returns that heading, as a section with empty `content`.
 
 ### PDF extraction
 
@@ -170,6 +173,8 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
 | `ref mcp` | Start MCP server (JSON-RPC 2.0 over stdio) |
 
 Exit codes: `0` when everything succeeded, `1` when any URL or file failed, `2` when the command itself failed, `130` when stopped by Ctrl-C or SIGTERM.
+For `ref fetch` and `ref pdf`, a page failed when its `status` is anything but `ok`: a login page, a paywall, a redirect to another host and an empty page exit `1` like a dead one, and every page is still printed ([ADR-009](docs/adr/ADR-009-EXIT-CODES.md)).
+`ref check-links` counts a redirect to another host as failed; `ref verify-refs` exits `1` only for `dead` references, since a paper behind a paywall still exists.
 A Chrome that crashes or stops answering counts as the command failing (exit code `2`, no report), never as a failed URL.
 
 ### References file
@@ -294,7 +299,7 @@ Whether to forbid other tools entirely is your call; check that ref works for th
 
 ## Limitations
 
-- **Bot walls and CAPTCHAs**: ref does not solve them. With your saved profile, a check you passed in `ref login` usually carries over until it expires; without it, sites that block automated browsers will block ref too, and those pages come back as `dead` or with little content.
+- **Bot walls and CAPTCHAs**: ref does not solve them. With your saved profile, a check you passed in `ref login` usually carries over until it expires; without it, sites that block automated browsers will block ref too, and those pages come back as `dead`, or as `ok` with the text of the check itself.
 - **Character encoding**: a page that declares no encoding (no `Content-Type` charset and no `<meta charset>`) is decoded the way Chrome guesses, often as Windows-1252, so accented text can come out garbled; ref does not change that.
 - **Content heuristics**: main-content selection (`main`, `article`, then common class names, then `body`) can miss content on unusual layouts; use `--selector` or `--raw`.
   When `main` holds exactly one `article` with at least a third of its text, only the article is kept (a GitHub repository page gives its README, not the file list and sidebar); `--selector main` keeps all of `main`.

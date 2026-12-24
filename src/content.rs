@@ -67,16 +67,27 @@ const INLINE: [&str; 20] = [
 /// `raw` keeps navigation, headers, footers and asides.
 #[must_use]
 pub fn extract_sections(doc: &Html, max_chars: usize, max_sections: usize, raw: bool) -> Extracted {
-    let mut b = Builder {
+    let builder = Builder {
         max_chars,
         max_sections,
         raw,
         ..Builder::default()
     };
-    let mut buf = String::new();
-    b.visit(doc.tree.root(), &mut buf, false);
-    b.flush(&mut buf);
-    b.finish()
+    builder.extract(doc)
+}
+
+/// [`extract_sections`] for an element the caller asked for by selector: when
+/// it holds headings and nothing else, those headings are its content.
+#[must_use]
+pub fn extract_selected(doc: &Html, max_chars: usize, max_sections: usize, raw: bool) -> Extracted {
+    let builder = Builder {
+        max_chars,
+        max_sections,
+        raw,
+        headings_alone: true,
+        ..Builder::default()
+    };
+    builder.extract(doc)
 }
 
 #[derive(Default)]
@@ -87,9 +98,20 @@ struct Builder {
     max_sections: usize,
     raw: bool,
     truncated: bool,
+    /// Keep headings with nothing under them when there is nothing else
+    headings_alone: bool,
+    /// Headings with nothing under them
+    bare: Vec<Section>,
 }
 
 impl Builder {
+    fn extract(mut self, doc: &Html) -> Extracted {
+        let mut buf = String::new();
+        self.visit(doc.tree.root(), &mut buf, false);
+        self.flush(&mut buf);
+        self.finish()
+    }
+
     fn visit(&mut self, node: NodeRef<'_, Node>, buf: &mut String, in_article: bool) {
         // ElementRef::wrap succeeds exactly for element nodes
         if let Some(el) = ElementRef::wrap(node) {
@@ -201,7 +223,9 @@ impl Builder {
 
     fn close_section(&mut self) {
         if let Some(s) = self.current.take() {
-            if !s.content.is_empty() {
+            if s.content.is_empty() {
+                self.bare.push(s);
+            } else {
                 self.sections.push(s);
             }
         }
@@ -209,6 +233,9 @@ impl Builder {
 
     fn finish(mut self) -> Extracted {
         self.close_section();
+        if self.headings_alone && self.sections.is_empty() {
+            self.sections = std::mem::take(&mut self.bare);
+        }
         if self.max_sections > 0 && self.sections.len() > self.max_sections {
             self.sections.truncate(self.max_sections);
             self.truncated = true;
@@ -604,6 +631,25 @@ mod tests {
         let all = extract_sections(&doc, 0, 0, false);
         assert_eq!(all.sections.len(), 60);
         assert!(!all.truncated);
+    }
+
+    #[test]
+    fn a_selected_heading_is_kept_only_when_there_is_nothing_else() {
+        let selected =
+            |html: &str, max| extract_selected(&Html::parse_document(html), 0, max, false);
+        let alone = selected("<h1>Canada</h1>", 0);
+        assert_eq!(alone.sections[0].heading, "Canada");
+        assert_eq!(alone.sections[0].content, "");
+        // With text next to it, a bare heading is dropped as on any page
+        let mixed = selected("<h1>Bare</h1><h2>Full</h2><p>Some text.</p>", 0);
+        assert_eq!(mixed.sections.len(), 1);
+        assert_eq!(mixed.sections[0].heading, "Full");
+        // The section limit holds for headings too
+        let many = selected("<h2>One</h2><h2>Two</h2>", 1);
+        assert_eq!(many.sections.len(), 1);
+        assert!(many.truncated);
+        // Without a selector, a heading alone is no content
+        assert_eq!(sections("<h1>Canada</h1>").sections, []);
     }
 
     #[test]
