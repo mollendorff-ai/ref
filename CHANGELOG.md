@@ -4,6 +4,10 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Changed
+
+- AGENTS.md and docs/SESSIONS.md: merges are fully automated from 2026-12-24, at the owner's request; a crew pull request is queued once its required checks are green, and releases follow the release steps with no yes from the owner. Repository settings still need it.
+
 ## [1.14.1] - 2026-12-24
 
 ### Fixed
