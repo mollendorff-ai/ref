@@ -649,7 +649,7 @@ mod tests {
         assert_eq!(many.sections.len(), 1);
         assert!(many.truncated);
         // Without a selector, a heading alone is no content
-        assert!(sections("<h1>Canada</h1>").sections.is_empty());
+        assert_eq!(sections("<h1>Canada</h1>").sections, []);
     }
 
     #[test]
