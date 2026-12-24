@@ -11,6 +11,7 @@ All notable changes to Möllendorff Ref.
 - A page in which ref finds no text and no code block has the new status `empty`; it was `ok` with `chars` 0.
   A PDF without extractable text is `empty` too; it was `dead`.
 - Over MCP, `ref_fetch`, `ref_pdf` and `ref_refresh_data` set `isError` when nothing the call asked for could be read; the JSON still says why.
+- AGENTS.md and docs/SESSIONS.md: merges are fully automated from 2026-12-24, at the owner's request; a crew pull request is queued once its required checks are green, and releases follow the release steps with no yes from the owner. Repository settings still need it.
 
 ### Fixed
 

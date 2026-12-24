@@ -16,7 +16,7 @@ A lesson that holds for every session goes here, in the pull request of the sess
 - Open a pull request when the work is ready, as ready for review, not a draft.
 - **The merge queue lands a pull request.**
   `main` takes a change only through the queue, with merge method Merge, and its one required check is `CI passed`.
-  Queue a pull request only on the owner's yes, through the auto-merge route (`PUT .../pulls/{n}/ccr/auto_merge` with `merge_method=merge`, on a tool that has it); never call the direct merge.
+  Queue a crew pull request once its required checks are green (merges are fully automated from 2026-12-24; see AGENTS.md), through the auto-merge route (`PUT .../pulls/{n}/ccr/auto_merge` with `merge_method=merge`, on a tool that has it); never call the direct merge.
   The answer is `{"enabled":true,...}`, though the pull request's `auto_merge` field still reads null: read its timeline (`added_to_merge_queue`, `removed_from_merge_queue`) or `merged` to see where it is.
 - A pull request whose last CI run was before a change to the workflow may lack `CI passed`: merge `main` in, push, and wait for it.
 - For stacked pull requests, land them in order: once one merges, merge the new `main` into the next, push, wait for `CI passed`, then queue it.
