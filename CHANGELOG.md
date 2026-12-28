@@ -11,10 +11,14 @@ All notable changes to Möllendorff Ref.
 - `ref verify-refs` records `blocked` for a reference behind a bot check, counts it apart, and no longer fails for it; it was `dead` when the check answered 403.
   An older ref does not read a references.yaml with this status.
 - `ref refresh-data` fails a page that is a bot check; it took the numbers on the check for the page's.
+- **`ref refresh-data` output:** each percentage is an object with `raw` and `context`, not a string, and each amount has a `context` too: the words around the value on the page (REFRESH_DATA).
+  A program that read `percentages` as strings reads `raw` now.
+- `ref refresh-data` says in `alerts` when a page has no amounts and no percentages; it was a success with nothing else.
 
 ### Fixed
 
 - A bot check that answers 403 no longer gets the advice to declare a user agent.
+- `ref refresh-data` keeps the scale of an amount written with `trillion`, `thousand`, `tn`, `bn`, `T`, or a small `m`, `b` or `k`; "$2.916 trillion" was 2.916 without a unit.
 
 ## [1.15.0] - 2026-12-28
 

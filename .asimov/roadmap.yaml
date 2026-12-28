@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: REFRESH_DATA
+current: VERIFY_REFS
 
 shipped:
   - version: "1.5.1"
@@ -76,8 +76,7 @@ upcoming:
     deliverables:
       - "Found: Wikipedia's \"$2.916 trillion\" comes out as value 2.916, unit null: the unit list (src/extract.rs) has billion, million, B, M and K, not trillion (nor thousand, bn, T)"
       - "Found: a page with no amounts and no percentages is success true with nothing else and no alert (ref refresh-data --url https://example.com)"
-      - "Add the missing units; an alert when nothing was found"
-      - "Label each value with the words around it (a short context string), so a bare 81.1% or $2.916 trillion says what it measures"
+      - "Done (unreleased): the missing units, an alert when nothing was found, and the words around each value in context (percentages are objects now)"
   - summary: "verify-refs tells a slow page from a dead one, and says which"
     goal: "VERIFY_REFS"
     deliverables:
@@ -109,6 +108,7 @@ upcoming:
       - "After --proxy (ADR-007, run on Linux only): on the Mac, fetch a page and a PDF through a proxy, for example ssh -D 1080 host with --proxy socks5://127.0.0.1:1080, and run ref login --proxy ... to see Chrome's sign-in window use it"
 
 backlog:
+  - "ref refresh-data keeps the first 10 amounts and 10 percentages of a page and does not say when it left some out"
   - summary: "Explain the failure of the fetch test that waits for content loaded after the page loads"
     goal: "FETCH_TEST_FAILURE"
     deliverables:
