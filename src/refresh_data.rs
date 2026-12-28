@@ -7,7 +7,9 @@
 use crate::access::{self, Access};
 use crate::browser::{page_failure, BrowserPage, BrowserPool, PageResult};
 use crate::content;
-use crate::extract::{extract_amounts, extract_percentages, extract_urls, AmountMatch};
+use crate::extract::{
+    extract_amounts, extract_percentages, extract_urls, AmountMatch, PercentMatch,
+};
 use crate::text::truncate;
 use anyhow::{Context, Result};
 use clap::Args;
@@ -59,10 +61,16 @@ pub struct ExtractedData {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub amounts: Option<Vec<AmountMatch>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub percentages: Option<Vec<String>>,
+    pub percentages: Option<Vec<PercentMatch>>,
+    /// What a reader should know about a page that was read
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub alerts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
+
+/// The alert on a page that was read and has no numbers ref looks for
+const NOTHING_FOUND: &str = "No amounts or percentages found in the page's main content";
 
 /// Report containing all extractions (compact)
 #[derive(Debug, Default, Serialize)]
@@ -184,6 +192,7 @@ fn failure(url: &str, http: Option<u16>, error: String) -> ExtractedData {
         title: None,
         amounts: None,
         percentages: None,
+        alerts: vec![],
         error: Some(error),
     }
 }
@@ -257,6 +266,10 @@ fn extract_numbers(url: &str, http: Option<u16>, html: &str) -> ExtractedData {
         .join("\n");
     let amounts = extract_amounts(&text);
     let percentages = extract_percentages(&text);
+    let mut alerts = Vec::new();
+    if amounts.is_empty() && percentages.is_empty() {
+        alerts.push(NOTHING_FOUND.to_string());
+    }
 
     ExtractedData {
         url: url.to_string(),
@@ -265,6 +278,7 @@ fn extract_numbers(url: &str, http: Option<u16>, html: &str) -> ExtractedData {
         title,
         amounts: (!amounts.is_empty()).then_some(amounts),
         percentages: (!percentages.is_empty()).then_some(percentages),
+        alerts,
         error: None,
     }
 }
@@ -434,8 +448,23 @@ mod tests {
         let data = extract_numbers("https://x.test", Some(200), html);
         assert!(data.success);
         assert_eq!(data.title.as_deref(), Some("Survey"));
-        assert_eq!(data.percentages, Some(vec!["41%".to_string()]));
-        assert_eq!(data.amounts.map(|a| a.len()), Some(1));
+        assert_eq!(data.alerts, Vec::<String>::new());
+        let (percentages, amounts) = (data.percentages.unwrap(), data.amounts.unwrap());
+        assert_eq!((percentages.len(), amounts.len()), (1, 1));
+        assert_eq!(percentages[0].raw, "41%");
+        assert!(percentages[0]
+            .context
+            .starts_with("About 41% use it at work"));
+        assert_eq!(amounts[0].raw, "$12");
+    }
+
+    #[test]
+    fn a_page_without_numbers_is_read_and_says_so() {
+        let html = "<html><body><p>This domain is for use in examples.</p></body></html>";
+        let data = extract_numbers("https://x.test", Some(200), html);
+        assert!(data.success);
+        assert_eq!(data.alerts, [NOTHING_FOUND]);
+        assert!(data.amounts.is_none() && data.percentages.is_none());
     }
 
     #[test]
