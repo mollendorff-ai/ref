@@ -313,6 +313,23 @@ fn route(path: &str) -> (&'static str, String, String) {
              </head><body><p>Subscribe to read.</p></body></html>"
                 .to_string(),
         ),
+        // Google's wording and Cloudflare's, served with the codes they use
+        "/bot-check" => (
+            "200 OK",
+            String::new(),
+            page(
+                "Search",
+                "<p>Our systems have detected unusual traffic from your computer network.</p>",
+            ),
+        ),
+        "/bot-check-403" => (
+            "403 Forbidden",
+            String::new(),
+            page(
+                "Just a moment...",
+                "<p>This page is displayed while the website verifies you are not a bot.</p>",
+            ),
+        ),
         "/empty" => ("200 OK", String::new(), page("Empty", "<div id='app'></div>")),
         "/no-paywall" => (
             "200 OK",

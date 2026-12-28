@@ -57,6 +57,7 @@ pub struct VerifySummary {
     pub redirect: usize,
     pub paywall: usize,
     pub login: usize,
+    pub blocked: usize,
     pub skipped: usize,
 }
 
@@ -244,6 +245,7 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
         redirect: 0,
         paywall: 0,
         login: 0,
+        blocked: 0,
         skipped,
     };
 
@@ -254,6 +256,7 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
             Status::Redirect => summary.redirect += 1,
             Status::Paywall => summary.paywall += 1,
             Status::Login => summary.login += 1,
+            Status::Blocked => summary.blocked += 1,
             Status::Pending | Status::Stale => {}
         }
     }
@@ -315,46 +318,32 @@ async fn judge(
         });
     }
 
-    // Any 4xx or 5xx response means the reference is dead
-    if let Some(code) = nav.status.filter(|c| *c >= 400) {
-        return Ok(VerifyResult {
-            status: Status::Dead,
-            notes: Some(format!("HTTP {code}")),
-        });
-    }
+    let failed = nav.status.filter(|c| *c >= 400);
 
     // A redirect to another host (www. does not count) is a redirect
-    if let Some(moved_to) = crate::fetch::redirect_target(url, page.current_url().await?) {
-        return Ok(VerifyResult {
-            status: Status::Redirect,
-            notes: Some(moved_to),
-        });
+    if failed.is_none() {
+        if let Some(moved_to) = crate::fetch::redirect_target(url, page.current_url().await?) {
+            return Ok(VerifyResult {
+                status: Status::Redirect,
+                notes: Some(moved_to),
+            });
+        }
     }
 
-    // Get page content to detect paywall/login; a page that cannot be read
-    // has neither
+    // Get page content to detect walls and bot checks; a page that cannot be
+    // read has neither
     let html = page_failure(page.content().await)?.unwrap_or_default();
 
-    match access::detect(&html) {
-        Access::Paywall => {
-            return Ok(VerifyResult {
-                status: Status::Paywall,
-                notes: Some("Paywall detected".to_string()),
-            })
-        }
-        Access::Login => {
-            return Ok(VerifyResult {
-                status: Status::Login,
-                notes: Some("Login required".to_string()),
-            })
-        }
-        Access::Open => {}
-    }
-
-    Ok(VerifyResult {
-        status: Status::Ok,
-        notes: None,
-    })
+    // A bot check often answers 403, and does not mean the reference is gone;
+    // any other 4xx or 5xx response means it is dead
+    let (status, notes) = match (access::detect(&html), failed) {
+        (Access::BotCheck, _) => (Status::Blocked, Some("Bot check".to_string())),
+        (_, Some(code)) => (Status::Dead, Some(format!("HTTP {code}"))),
+        (Access::Paywall, None) => (Status::Paywall, Some("Paywall detected".to_string())),
+        (Access::Login, None) => (Status::Login, Some("Login required".to_string())),
+        (Access::Open, None) => (Status::Ok, None),
+    };
+    Ok(VerifyResult { status, notes })
 }
 
 #[cfg(test)]
@@ -393,6 +382,8 @@ pub(crate) mod tests {
             "/cross-host",
             "/walled",
             "/login",
+            "/bot-check",
+            "/bot-check-403",
         ];
         let (_dir, file) = references_for(&base, &paths);
         let line = ["verify-refs", "--profile", "fresh", file.to_str().unwrap()];
@@ -407,8 +398,12 @@ pub(crate) mod tests {
             "{out}"
         );
         assert_eq!(
-            (s["paywall"].as_u64(), s["login"].as_u64()),
-            (Some(1), Some(1)),
+            (
+                s["paywall"].as_u64(),
+                s["login"].as_u64(),
+                s["blocked"].as_u64()
+            ),
+            (Some(1), Some(1), Some(2)),
             "{out}"
         );
 
@@ -417,6 +412,7 @@ pub(crate) mod tests {
         assert!(written.contains("http://localhost:"), "{written}");
         assert!(written.contains("Paywall detected"), "{written}");
         assert!(written.contains("Login required"), "{written}");
+        assert!(written.contains("Bot check"), "{written}");
     }
 
     #[tokio::test]
@@ -664,10 +660,12 @@ pub(crate) mod tests {
             Status::Paywall,
             Status::Login,
             Status::Redirect,
+            Status::Blocked,
         ];
-        let summary = compute_summary(8, 2, &statuses);
-        assert_eq!(summary.total, 8);
-        assert_eq!(summary.verified, 6);
+        let summary = compute_summary(9, 2, &statuses);
+        assert_eq!(summary.total, 9);
+        assert_eq!(summary.verified, 7);
+        assert_eq!(summary.blocked, 1);
         assert_eq!(summary.ok, 1);
         assert_eq!(summary.dead, 2);
         assert_eq!(summary.paywall, 1);

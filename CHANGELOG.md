@@ -4,6 +4,18 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Changed
+
+- A bot check has the new status `blocked`, whatever its HTTP code, with an alert that says what it is; Google's and DuckDuckGo's were `ok`, Cloudflare's, DataDome's and PerimeterX's `dead` (BOT_CHECK, ADR-010).
+  `ref fetch` exits `1` for it.
+- `ref verify-refs` records `blocked` for a reference behind a bot check, counts it apart, and no longer fails for it; it was `dead` when the check answered 403.
+  An older ref does not read a references.yaml with this status.
+- `ref refresh-data` fails a page that is a bot check; it took the numbers on the check for the page's.
+
+### Fixed
+
+- A bot check that answers 403 no longer gets the advice to declare a user agent.
+
 ## [1.15.0] - 2026-12-28
 
 ### Changed

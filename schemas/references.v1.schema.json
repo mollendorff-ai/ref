@@ -61,7 +61,7 @@
           "status": {
             "type": "string",
             "description": "Verification status",
-            "enum": ["pending", "ok", "dead", "redirect", "paywall", "login", "stale"]
+            "enum": ["pending", "ok", "dead", "redirect", "paywall", "login", "blocked", "stale"]
           },
           "verified": {
             "type": ["string", "null"],
