@@ -504,7 +504,7 @@ impl rmcp::handler::server::ServerHandler for RefMcpServer {
             .with_instructions(
                 "Möllendorff Ref: renders web pages and PDFs into compact JSON for LLM agents. \
                  JavaScript-heavy pages are rendered in headless Chrome. \
-                 Each result has a status (ok, dead, redirect, paywall, login) and an http code; \
+                 Each result has a status (ok, dead, redirect, paywall, login, empty, blocked) and an http code; \
                  check `truncated` before treating content as complete.",
             )
     }

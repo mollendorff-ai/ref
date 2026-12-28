@@ -114,6 +114,8 @@ pub enum PageStatus {
     Redirect,
     /// The page answered, and nothing readable was found in it
     Empty,
+    /// A bot check in place of the page (ADR-010)
+    Blocked,
 }
 
 /// How many pages came back `ok`. Every other status, one added later too, is
@@ -323,7 +325,8 @@ async fn fetch_page(pool: &BrowserPool, url: &str, options: &FetchOptions) -> Re
     let html = page.content().await?;
     let mut parsed = parse_page(&html, url, options);
     apply_http_status(&mut parsed, nav.status);
-    if nav.status == Some(403) && options.user_agent.is_none() {
+    if parsed.status == PageStatus::Dead && nav.status == Some(403) && options.user_agent.is_none()
+    {
         parsed.alerts.insert(1, USER_AGENT_HINT.to_string());
     }
     Ok(parsed)
@@ -348,10 +351,12 @@ pub(crate) fn redirect_target(url: &str, final_url: Option<String>) -> Option<St
 const USER_AGENT_HINT: &str = "The site refused the request. Some sites (SEC EDGAR, for one) \
      want a declared user agent with a name and an email: try --user-agent \"Name email\"";
 
-/// Record the HTTP status and mark 4xx and 5xx responses as dead.
+/// Record the HTTP status and mark 4xx and 5xx responses as dead, except a bot
+/// check: it often answers 403, and says nothing about the page behind it.
 fn apply_http_status(page: &mut Page, http: Option<u16>) {
     page.http = http;
-    if let Some(code) = http.filter(|c| *c >= 400) {
+    let failed = http.filter(|c| *c >= 400 && page.status != PageStatus::Blocked);
+    if let Some(code) = failed {
         page.status = PageStatus::Dead;
         page.alerts.insert(0, format!("HTTP {code}"));
     }
@@ -390,12 +395,14 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
         .or_else(|| extract_meta(&doc, "pubdate"));
     let doi = extract_doi(&doc);
 
-    // Check for paywall/login
+    // Check for paywall/login/bot check
     let mut status = detect_status(html);
     if status == PageStatus::Paywall {
         alerts.push("Paywall detected".to_string());
     } else if status == PageStatus::Login {
         alerts.push("Login required".to_string());
+    } else if status == PageStatus::Blocked {
+        alerts.push(access::BOT_CHECK_ALERT.to_string());
     }
 
     // Extract content
@@ -540,6 +547,7 @@ fn detect_status(html: &str) -> PageStatus {
         Access::Open => PageStatus::Ok,
         Access::Paywall => PageStatus::Paywall,
         Access::Login => PageStatus::Login,
+        Access::BotCheck => PageStatus::Blocked,
     }
 }
 
@@ -784,6 +792,8 @@ mod tests {
         );
         assert_eq!(login.status, PageStatus::Login);
         assert!(login.alerts.contains(&"Login required".to_string()));
+        let check = parsed("<html><body><p>Verify you are human</p></body></html>");
+        assert_eq!(check.alerts, [access::BOT_CHECK_ALERT]);
     }
 
     #[test]
@@ -878,9 +888,15 @@ mod tests {
             ("login", "login"),
             ("walled", "paywall"),
             ("empty", "empty"),
+            ("bot-check", "blocked"),
+            ("bot-check-403", "blocked"),
         ] {
             let (code, page) = fetch(&[&format!("{base}/{path}")]).await;
             assert_eq!(page["status"], status, "{page}");
+            assert!(
+                !page["alerts"].to_string().contains("--user-agent"),
+                "{page}"
+            );
             assert_eq!(code, ExitCode::from(1), "{page}");
         }
         // One page that is not ok fails the run, and every page is still printed

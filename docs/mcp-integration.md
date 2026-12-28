@@ -95,7 +95,7 @@ Only `http` and `https` URLs are fetched.
 
 Render web pages via headless Chrome and return structured JSON.
 URLs in one call are fetched concurrently, up to `parallel` tabs.
-Each page reports `status` (`ok`, `dead`, `redirect`, `paywall`, `login` or `empty`), `http` when the server answered, and `"truncated": true` when content was cut.
+Each page reports `status` (`ok`, `dead`, `redirect`, `paywall`, `login`, `blocked` or `empty`), `http` when the server answered, and `"truncated": true` when content was cut.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

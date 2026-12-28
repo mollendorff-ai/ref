@@ -4,6 +4,7 @@
 //! Numbers are taken from the page's main content (the same content `fetch`
 //! returns), so ads and navigation do not leak in.
 
+use crate::access::{self, Access};
 use crate::browser::{page_failure, BrowserPage, BrowserPool, PageResult};
 use crate::content;
 use crate::extract::{extract_amounts, extract_percentages, extract_urls, AmountMatch};
@@ -218,6 +219,10 @@ fn extracted(
     http: Option<u16>,
 ) -> ExtractedData {
     match content {
+        // The numbers on a bot check are not the page's (ADR-010)
+        Ok(html) if access::detect(&html) == Access::BotCheck => {
+            failure(url, http, access::BOT_CHECK_ALERT.to_string())
+        }
         Ok(html) => extract_numbers(url, http, &html),
         Err(e) => failure(url, http, e),
     }
@@ -341,6 +346,10 @@ mod tests {
         assert_eq!(read.error.as_deref(), Some("tab closed"));
         let html = "<html><body><p>Revenue rose 12% to $5 million.</p></body></html>";
         assert!(extracted(Ok(html.into()), "https://a.example/", Some(200)).success);
+        let check = "<html><body><p>Verify you are human. 100% free.</p></body></html>";
+        let blocked = extracted(Ok(check.into()), "https://a.example/", Some(200));
+        assert_eq!((blocked.success, blocked.http), (false, Some(200)));
+        assert_eq!(blocked.error.as_deref(), Some(access::BOT_CHECK_ALERT));
 
         let ok = failure("https://b.example/", None, "x".into());
         assert_eq!(

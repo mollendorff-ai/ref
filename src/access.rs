@@ -1,8 +1,10 @@
-//! Paywall and login-wall detection, shared by `fetch` and `verify-refs`.
+//! Paywall, login-wall and bot-check detection, shared by `fetch`,
+//! `verify-refs` and (bot checks only) `refresh-data`.
 //!
 //! A page is only flagged when there is a real signal of a wall:
 //! structured data that says the article is not free, an overlay element
-//! that walls use, a password form, or wall wording on a page that has
+//! that walls use, a challenge a bot-check service serves, a password form, or
+//! wall wording on a page that has
 //! little readable text left.
 //! Words such as "paywall" inside a normal article do not count.
 
@@ -20,7 +22,50 @@ pub enum Access {
     Open,
     Paywall,
     Login,
+    /// The site asks for proof that a person is there, or refuses automated
+    /// browsers, in place of the page (ADR-010)
+    BotCheck,
 }
+
+/// What ref says about a page that is a bot check
+pub const BOT_CHECK_ALERT: &str = "Bot check: the site showed a test for humans, or a block on \
+     automated browsers, in place of the page. ref does not solve these; if you pass the check \
+     yourself in `ref login <url>`, the saved profile may carry it over";
+
+/// Wording of the checks themselves, on a page with little else.
+/// The first three and "blocked by network security" are Google's,
+/// `DuckDuckGo`'s, Cloudflare's and Reddit's, as served on 2026-12-28;
+/// `PerimeterX` says "confirm you are a human".
+const BOT_CHECK_PHRASES: [&str; 9] = [
+    "unusual traffic from your computer network",
+    "confirm this search was made by a human",
+    "verifies you are not a bot",
+    "been blocked by network security",
+    "confirm you are a human",
+    "confirm you are human",
+    "verify you are a human",
+    "verify you are human",
+    "verify you are not a bot",
+];
+
+/// Class or id names of the challenges `PerimeterX` and `DuckDuckGo` put in the
+/// page (matched as whole name parts)
+const BOT_CHECK_MARKERS: [&str; 2] = ["px-captcha", "anomaly-modal"];
+
+/// Challenges known by the address they load from: Cloudflare's interstitial
+/// and `DataDome`'s.
+///
+/// Cloudflare adds `/challenge-platform/scripts/` to ordinary pages, and only
+/// its interstitial loads `/orchestrate/`; `DataDome`'s script on ordinary pages
+/// comes from another host, `js.datadome.co`. A reCAPTCHA, hCaptcha or Turnstile
+/// box is no sign: ordinary forms have them.
+static CHALLENGE: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse(
+        "script[src*='/cdn-cgi/challenge-platform/'][src*='/orchestrate/'], \
+         script[src*='captcha-delivery.com/'], iframe[src*='captcha-delivery.com/']",
+    )
+    .expect("constant selector")
+});
 
 const PAYWALL_PHRASES: [&str; 9] = [
     "subscribe to continue",
@@ -69,13 +114,20 @@ const NEGATIONS: [&str; 8] = [
     "no", "not", "non", "free", "without", "hidden", "disabled", "off",
 ];
 
-/// Decide whether a rendered page is open, paywalled or behind a login.
+/// Decide whether a rendered page is open, paywalled, behind a login or a bot check.
 #[must_use]
 pub fn detect(html: &str) -> Access {
     let doc = Html::parse_document(html);
     let text = visible_text(&doc).to_lowercase();
     let short = text.chars().count() < SHORT_PAGE_CHARS;
 
+    // First: a check stands in front of whatever else the page has
+    if doc.select(&CHALLENGE).next().is_some()
+        || has_marker(&doc, &BOT_CHECK_MARKERS)
+        || (short && contains_any(&text, &BOT_CHECK_PHRASES))
+    {
+        return Access::BotCheck;
+    }
     if not_free_structured_data(&doc) || has_marker(&doc, &PAYWALL_MARKERS) {
         return Access::Paywall;
     }
@@ -350,6 +402,55 @@ mod tests {
     fn login_wall_element_is_login() {
         let html = long_article("<div class='login-wall'>Members area</div>");
         assert_eq!(detect(&html), Access::Login);
+    }
+
+    #[test]
+    fn the_wording_of_a_check_on_a_short_page_is_a_bot_check() {
+        // As Google, DuckDuckGo, Zillow, Cloudflare and Reddit served it on 2026-12-28
+        for wording in [
+            "Our systems have detected unusual traffic from your computer network.",
+            "Please complete the following challenge to confirm this search was made by a human.",
+            "Press &amp; Hold to confirm you are a human (and not a bot).",
+            "This page is displayed while the website verifies you are not a bot.",
+            "You've been blocked by network security.",
+        ] {
+            let html = format!("<html><body><p>{wording}</p></body></html>");
+            assert_eq!(detect(&html), Access::BotCheck, "{wording}");
+            let quoted = long_article(&format!("<blockquote>{wording}</blockquote>"));
+            assert_eq!(detect(&quoted), Access::Open, "{wording}");
+        }
+    }
+
+    #[test]
+    fn a_challenge_is_a_bot_check_whatever_the_text() {
+        for challenge in [
+            "<script src='/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1?ray=a7'></script>",
+            // DataDome's page before and after its script adds the frame
+            "<script src='https://ct.captcha-delivery.com/c.js'></script>",
+            "<iframe src='https://geo.captcha-delivery.com/captcha/?initialCid=AH'></iframe>",
+            "<div class='px-captcha-container'></div>",
+            "<div class='anomaly-modal__title'>Bots use DuckDuckGo too</div>",
+        ] {
+            let bare = format!("<html><body>{challenge}</body></html>");
+            assert_eq!(detect(&bare), Access::BotCheck, "{challenge}");
+            assert_eq!(detect(&long_article(challenge)), Access::BotCheck, "{challenge}");
+        }
+    }
+
+    #[test]
+    fn bot_protection_on_an_ordinary_page_is_not_a_bot_check() {
+        for ordinary in [
+            // Cloudflare's background script, on many ordinary pages
+            "<script src='/cdn-cgi/challenge-platform/scripts/jsd/main.js'></script>",
+            "<script src='https://js.datadome.co/tags.js'></script>",
+            // A form with a captcha box
+            "<form><textarea></textarea><div class='g-recaptcha'></div></form>",
+            "<form><div class='h-captcha'></div><div class='cf-turnstile'></div></form>",
+            "<div class='anomaly-modal' style='display:none'></div>",
+        ] {
+            let html = format!("<html><body><h1>Contact</h1>{ordinary}</body></html>");
+            assert_eq!(detect(&html), Access::Open, "{ordinary}");
+        }
     }
 
     #[test]

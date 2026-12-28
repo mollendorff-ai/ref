@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: BOT_CHECK
+current: REFRESH_DATA
 
 shipped:
   - version: "1.5.1"
@@ -69,8 +69,8 @@ upcoming:
     goal: "BOT_CHECK"
     deliverables:
       - "Found (2026-12-24, 1.14.0 with the EXIT_CODES change, from a cloud container): ref fetch 'https://www.google.com/search?q=rust+language' returns Google's \"unusual traffic from your computer network\" page as status ok, http 200; 'https://duckduckgo.com/?q=rust+language' returns its puzzle (\"confirm this search was made by a human\") as status ok, http 202; both exit 0"
-      - "Recognise such pages in access::detect, with the care walls get (a real sign, not a word in an article), and give them a status; ADR-009 decision 1 already makes any status but ok exit 1"
-      - "ref still solves no challenge: the alert says what the page is, and that ref login may carry a passed check over"
+      - "Done (unreleased): such pages are the new status blocked in fetch, verify-refs and refresh-data, whatever their HTTP code, by the challenge's element or address, or by its wording on a short page (ADR-010)"
+      - "Not covered: checks in other languages without a known element (Google's), and DuckDuckGo's \"Unexpected error\" page"
   - summary: "refresh-data keeps the scale and says when it found nothing"
     goal: "REFRESH_DATA"
     deliverables:
