@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: PROXY_AUTH
+current: BOT_CHECK
 
 shipped:
   - version: "1.5.1"
@@ -50,13 +50,12 @@ shipped:
   - version: "1.14.1"
     date: "2026-12-24"
     summary: "A proxy from the environment with credentials Chrome cannot send is named in a PROXY_FAILED alert, without the password (PROXY_AUTH, first step); rmcp 3.15.0"
+  - version: "1.15.0"
+    date: "2026-12-28"
+    summary: "The exit code agrees with the status: fetch and pdf exit 1 when any page is not ok, the new status empty, headings kept by --selector, isError over MCP (EXIT_CODES, ADR-009)"
 
 upcoming:
   # From the hands-on review of 1.13.0 (2026-12-18, Linux sandbox, public pages only), each defect reproduced on 1.13.0 before it was filed; order is priority.
-  - summary: "Exit code and status agree"
-    goal: "EXIT_CODES"
-    deliverables:
-      - "Done (unreleased): fetch and pdf exit 1 when any page is not ok; a page with nothing readable is the new status empty; a heading matched by --selector is kept; MCP sets isError when nothing asked for could be read (ADR-009)"
   - summary: "Proxies that need a user name and a password"
     goal: "PROXY_AUTH"
     deliverables:

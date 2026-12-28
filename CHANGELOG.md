@@ -4,6 +4,8 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-28
+
 ### Changed
 
 - **Exit codes:** `ref fetch` and `ref pdf` exit `1` when any page is not `ok`; a login page, a paywall and a redirect to another host exited `0` (EXIT_CODES, ADR-009).
