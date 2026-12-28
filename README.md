@@ -168,7 +168,7 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
 | `ref scan <files>` | Find URLs in Markdown, build references.yaml |
 | `ref verify-refs <file>` | Check reference entries, update status |
 | `ref check-links <file>` | Validate URL health (HTTP status codes) |
-| `ref refresh-data --url <url>` | Pull amounts and percentages from a page's main content |
+| `ref refresh-data --url <url>` | Pull amounts and percentages from a page's main content, each with the words around it |
 | `ref login [urls]` | Open Chrome with ref's saved profile to sign in to your sites once |
 | `ref init` | Create references.yaml template |
 | `ref update` | Self-update from GitHub releases (SHA-256 verified) |
