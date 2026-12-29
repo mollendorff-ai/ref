@@ -53,6 +53,9 @@ shipped:
   - version: "1.15.0"
     date: "2026-12-28"
     summary: "The exit code agrees with the status: fetch and pdf exit 1 when any page is not ok, the new status empty, headings kept by --selector, isError over MCP (EXIT_CODES, ADR-009)"
+  - version: "1.16.0"
+    date: "2026-12-29"
+    summary: "A bot check is the new status blocked, not ok or dead (BOT_CHECK, ADR-010); refresh-data keeps the scale, gives the words around each number and says when it found none (REFRESH_DATA)"
 
 upcoming:
   # From the hands-on review of 1.13.0 (2026-12-18, Linux sandbox, public pages only), each defect reproduced on 1.13.0 before it was filed; order is priority.
@@ -65,18 +68,7 @@ upcoming:
       - "Retest on 1.14.0 (relayed, not repeated here; docs/research/2026-12-20-review-retest.md): behind an HTTP proxy with credentials in the proxy variables, exit 1, status dead, alert PROXY_FAILED: net::ERR_TUNNEL_CONNECTION_FAILED (proxy from the environment); the label depends on how the proxy refuses (a 407 test proxy gave NETWORK_ERROR: net::ERR_INVALID_AUTH_CREDENTIALS), so the honest alert must catch both"
       - "Suggested alert: PROXY_FAILED: proxy from the environment requires authentication, which ref does not support yet; unset the proxy variables or use an unauthenticated proxy. Workaround meanwhile: a local forwarding proxy that adds the credentials, with REF_PROXY pointed at it (README could say so)"
       - "Then credentials, kept out of Chrome's command line: ref answers Chrome's proxy challenge itself (CDP Fetch.authRequired), for --proxy, REF_PROXY and the environment's proxy; the PDF downloads send them too; an ADR amends ADR-007 decision 2"
-  - summary: "A bot check is not an ok page"
-    goal: "BOT_CHECK"
-    deliverables:
-      - "Found (2026-12-24, 1.14.0 with the EXIT_CODES change, from a cloud container): ref fetch 'https://www.google.com/search?q=rust+language' returns Google's \"unusual traffic from your computer network\" page as status ok, http 200; 'https://duckduckgo.com/?q=rust+language' returns its puzzle (\"confirm this search was made by a human\") as status ok, http 202; both exit 0"
-      - "Done (unreleased): such pages are the new status blocked in fetch, verify-refs and refresh-data, whatever their HTTP code, by the challenge's element or address, or by its wording on a short page (ADR-010)"
-      - "Not covered: checks in other languages without a known element (Google's), and DuckDuckGo's \"Unexpected error\" page"
-  - summary: "refresh-data keeps the scale and says when it found nothing"
-    goal: "REFRESH_DATA"
-    deliverables:
-      - "Found: Wikipedia's \"$2.916 trillion\" comes out as value 2.916, unit null: the unit list (src/extract.rs) has billion, million, B, M and K, not trillion (nor thousand, bn, T)"
-      - "Found: a page with no amounts and no percentages is success true with nothing else and no alert (ref refresh-data --url https://example.com)"
-      - "Done (unreleased): the missing units, an alert when nothing was found, and the words around each value in context (percentages are objects now)"
+  # Left over from BOT_CHECK (ADR-010): checks in other languages without a known element (Google's), and DuckDuckGo's "Unexpected error" page, are not recognised.
   - summary: "verify-refs tells a slow page from a dead one, and says which"
     goal: "VERIFY_REFS"
     deliverables:
