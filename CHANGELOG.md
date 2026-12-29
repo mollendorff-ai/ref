@@ -4,6 +4,8 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-29
+
 ### Changed
 
 - A bot check has the new status `blocked`, whatever its HTTP code, with an alert that says what it is; Google's and DuckDuckGo's were `ok`, Cloudflare's, DataDome's and PerimeterX's `dead` (BOT_CHECK, ADR-010).
