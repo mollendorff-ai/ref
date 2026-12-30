@@ -6,10 +6,12 @@
 //! - redirect: ended up on different domain (link rot indicator)
 //! - paywall: 200 but content blocked by paywall
 //! - login: 200 but login required
+//! - blocked: a bot check in place of the page
+//! - timeout: no answer in time, twice (the page may be slow, or gone)
 
 use crate::access::{self, Access};
 use crate::browser::{page_failure, BrowserPool};
-use crate::schema::{ReferencesFile, Status};
+use crate::schema::{Reference, ReferencesFile, Status};
 use crate::text::truncate;
 use anyhow::{Context, Result};
 use chrono::Utc;
@@ -58,13 +60,32 @@ pub struct VerifySummary {
     pub paywall: usize,
     pub login: usize,
     pub blocked: usize,
+    pub timeout: usize,
     pub skipped: usize,
+}
+
+/// One reference that was checked
+#[derive(Debug, Serialize)]
+pub struct CheckedReference {
+    pub url: String,
+    pub status: Status,
+    /// The status before this run, when it was another one
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<Status>,
+    /// The title the entry got, when it had only its URL
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
 }
 
 /// Output for JSON
 #[derive(Debug, Serialize)]
 pub struct VerifyOutput {
     pub summary: VerifySummary,
+    /// The references checked, in the file's order
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<CheckedReference>,
     pub file: String,
     pub timestamp: String,
 }
@@ -156,10 +177,12 @@ impl Plan {
         self.chosen.is_empty()
     }
 
-    fn output(&self, statuses: &[Status]) -> VerifyOutput {
+    fn output(&self, references: Vec<CheckedReference>) -> VerifyOutput {
         let total = self.refs.references.len();
+        let statuses: Vec<Status> = references.iter().map(|r| r.status).collect();
         VerifyOutput {
-            summary: compute_summary(total, total - self.chosen.len(), statuses),
+            summary: compute_summary(total, total - self.chosen.len(), &statuses),
+            references,
             file: self.file.display().to_string(),
             timestamp: Utc::now().to_rfc3339(),
         }
@@ -168,11 +191,53 @@ impl Plan {
     /// The summary when nothing is chosen; the file is not touched
     pub(crate) fn nothing_to_verify(&self) -> VerifyOutput {
         eprintln!("No references to verify (all filtered out)");
-        self.output(&[])
+        self.output(Vec::new())
     }
 
-    /// Verify the chosen entries in `pool`, at most `parallel` at once, each on
-    /// a task of its own, then write the file (unless `dry_run`).
+    /// Check one entry, on a task of its own so a panic is an error that ends the run
+    async fn check(
+        &self,
+        pool: &Arc<BrowserPool>,
+        idx: usize,
+        timeout: u64,
+    ) -> Result<VerifyResult> {
+        let url = self.refs.references[idx].url.clone();
+        eprintln!("  -> {}", truncate(&url, 60));
+        let checked = crate::task::isolated({
+            let (pool, url) = (Arc::clone(pool), url.clone());
+            async move { verify_url(&pool, &url, timeout).await }
+        })
+        .await;
+        // Context keeps a ChromeFailed recognisable to the caller
+        settled(checked).with_context(|| format!("{url}: {} was not changed", self.file.display()))
+    }
+
+    /// Check again, one at a time, the entries that got no answer in time: the
+    /// other tabs may have slowed them down. The second result is the one kept.
+    async fn retry_slow(
+        &self,
+        pool: &Arc<BrowserPool>,
+        checks: &mut [VerifyResult],
+        timeout: u64,
+    ) -> Result<()> {
+        let slow = checks
+            .iter()
+            .filter(|c| c.status == Status::Timeout)
+            .count();
+        if slow > 0 {
+            eprintln!("Trying {slow} without an answer again, one at a time...");
+        }
+        for (result, &idx) in checks.iter_mut().zip(&self.chosen) {
+            if result.status == Status::Timeout {
+                *result = self.check(pool, idx, timeout).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Verify the chosen entries in `pool`, at most `parallel` at once, then
+    /// those that got no answer in time once more, and write the file (unless
+    /// `dry_run`).
     ///
     /// # Errors
     /// When Chrome fails or a check panics, returns the error with its URL and
@@ -190,35 +255,16 @@ impl Plan {
         );
         // Stops at the first failure: nothing will be written, so checking the
         // rest would only take time (up to the request timeout each on a hung Chrome)
-        let file = &self.file;
-        let checks: Vec<(usize, VerifyResult)> = futures::stream::iter(self.chosen.clone())
-            .map(|idx| {
-                let (pool, url) = (Arc::clone(pool), self.refs.references[idx].url.clone());
-                async move {
-                    eprintln!("  -> {}", truncate(&url, 60));
-                    let checked = crate::task::isolated({
-                        let url = url.clone();
-                        async move { verify_url(&pool, &url, timeout).await }
-                    })
-                    .await;
-                    let checked = settled(checked);
-                    // Context keeps a ChromeFailed recognisable to the caller
-                    checked
-                        .map(|result| (idx, result))
-                        .with_context(|| format!("{url}: {} was not changed", file.display()))
-                }
-            })
+        let mut checks: Vec<VerifyResult> = futures::stream::iter(self.chosen.clone())
+            .map(|idx| self.check(pool, idx, timeout))
             .buffered(parallel.max(1))
             .try_collect()
             .await?;
+        self.retry_slow(pool, &mut checks, timeout).await?;
 
-        let mut statuses = Vec::with_capacity(checks.len());
-        for (idx, result) in checks {
-            let entry = &mut self.refs.references[idx];
-            entry.status = result.status;
-            entry.verified = Some(Utc::now().to_rfc3339());
-            entry.notes = result.notes;
-            statuses.push(result.status);
+        let mut checked = Vec::with_capacity(checks.len());
+        for (result, &idx) in checks.into_iter().zip(&self.chosen) {
+            checked.push(record(&mut self.refs.references[idx], result));
         }
         self.refs.meta.last_verified = Some(Utc::now().to_rfc3339());
         self.refs.meta.total_links = self.refs.references.len();
@@ -231,7 +277,27 @@ impl Plan {
                 .with_context(|| format!("Failed to write {}", self.file.display()))?;
             eprintln!("Updated {}", self.file.display());
         }
-        Ok(self.output(&statuses))
+        Ok(self.output(checked))
+    }
+}
+
+/// Write a check's result into its entry, and say what it changed
+fn record(entry: &mut Reference, result: VerifyResult) -> CheckedReference {
+    let was = (entry.status != result.status).then_some(entry.status);
+    // A title someone wrote is kept; only a bare URL gives way
+    let new_title = result.title.filter(|_| entry.title == entry.url);
+    if let Some(title) = &new_title {
+        entry.title.clone_from(title);
+    }
+    entry.status = result.status;
+    entry.verified = Some(Utc::now().to_rfc3339());
+    entry.notes.clone_from(&result.notes);
+    CheckedReference {
+        url: entry.url.clone(),
+        status: result.status,
+        was,
+        new_title,
+        notes: result.notes,
     }
 }
 
@@ -246,6 +312,7 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
         paywall: 0,
         login: 0,
         blocked: 0,
+        timeout: 0,
         skipped,
     };
 
@@ -257,6 +324,7 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
             Status::Paywall => summary.paywall += 1,
             Status::Login => summary.login += 1,
             Status::Blocked => summary.blocked += 1,
+            Status::Timeout => summary.timeout += 1,
             Status::Pending | Status::Stale => {}
         }
     }
@@ -268,6 +336,18 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
 struct VerifyResult {
     status: Status,
     notes: Option<String>,
+    /// The page's own title, when the page itself was read
+    title: Option<String>,
+}
+
+impl VerifyResult {
+    fn new(status: Status, notes: Option<String>) -> Self {
+        Self {
+            status,
+            notes,
+            title: None,
+        }
+    }
 }
 
 /// The outcome of a check run on its own task; a panic in it is an error that
@@ -282,10 +362,7 @@ fn settled(checked: std::result::Result<Result<VerifyResult>, String>) -> Result
 /// A navigation that fails is the URL's (in `PageResult::error`).
 async fn verify_url(pool: &BrowserPool, url: &str, timeout: u64) -> Result<VerifyResult> {
     if let Err(e) = crate::guard::check_web_url(url) {
-        return Ok(VerifyResult {
-            status: Status::Dead,
-            notes: Some(e),
-        });
+        return Ok(VerifyResult::new(Status::Dead, Some(e)));
     }
     let page = pool.new_page().await.context("Could not open a tab")?;
     verify_on(&page, url, timeout).await
@@ -301,6 +378,10 @@ async fn verify_on(
 ) -> Result<VerifyResult> {
     let loaded = page.goto(url, timeout).await;
     let nav = loaded.context("The tab was gone before it could load the page")?;
+    if nav.timed_out() {
+        let note = format!("No answer within {timeout} ms");
+        return Ok(VerifyResult::new(Status::Timeout, Some(note)));
+    }
     judge(page, url, nav).await
 }
 
@@ -312,10 +393,7 @@ async fn judge(
 ) -> Result<VerifyResult> {
     // Check for navigation errors (DNS, connection, etc.)
     if nav.error.is_some() {
-        return Ok(VerifyResult {
-            status: Status::Dead,
-            notes: nav.error,
-        });
+        return Ok(VerifyResult::new(Status::Dead, nav.error));
     }
 
     let failed = nav.status.filter(|c| *c >= 400);
@@ -323,10 +401,7 @@ async fn judge(
     // A redirect to another host (www. does not count) is a redirect
     if failed.is_none() {
         if let Some(moved_to) = crate::fetch::redirect_target(url, page.current_url().await?) {
-            return Ok(VerifyResult {
-                status: Status::Redirect,
-                notes: Some(moved_to),
-            });
+            return Ok(VerifyResult::new(Status::Redirect, Some(moved_to)));
         }
     }
 
@@ -343,7 +418,13 @@ async fn judge(
         (Access::Login, None) => (Status::Login, Some("Login required".to_string())),
         (Access::Open, None) => (Status::Ok, None),
     };
-    Ok(VerifyResult { status, notes })
+    // The title of a sign-in page or a bot check is not the page's
+    let title = nav.title.filter(|t| status == Status::Ok && !t.is_empty());
+    Ok(VerifyResult {
+        status,
+        notes,
+        title,
+    })
 }
 
 #[cfg(test)]
@@ -436,7 +517,77 @@ pub(crate) mod tests {
         let json: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(json["summary"]["verified"], 1, "{out}");
         assert_eq!(json["summary"]["skipped"], 1);
+        // It says what would change
+        let url = format!("{base}/report");
+        let checked = serde_json::json!([{"url": url, "status": "ok", "was": "pending"}]);
+        assert_eq!(json["references"], checked, "{out}");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn a_page_without_an_answer_is_tried_again_and_is_not_dead() {
+        // Needs Chrome (ADR-004). Before, a slow page was dead.
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let answer = || ResponseTemplate::new(200).set_body_raw("<p>Here.</p>", "text/html");
+        let late = || answer().set_delay(std::time::Duration::from_secs(60));
+        // Slow the first time only, and slow every time
+        let once = Mock::given(path("/once")).respond_with(late());
+        once.up_to_n_times(1).mount(&server).await;
+        let then = Mock::given(path("/once")).respond_with(answer());
+        then.mount(&server).await;
+        let always = Mock::given(path("/always")).respond_with(late());
+        always.expect(2).mount(&server).await;
+
+        let (_dir, file) = references_for(&server.uri(), &["/once", "/always"]);
+        let path = file.to_str().unwrap();
+        let line = [
+            "verify-refs",
+            "--profile",
+            "fresh",
+            "--timeout",
+            "3000",
+            path,
+        ];
+        let (code, out, _) = ref_cmd(&line).await;
+        assert_eq!(code, ExitCode::SUCCESS, "slow is not dead: {out}");
+        let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let s = &json["summary"];
+        assert_eq!(
+            (&s["ok"], &s["timeout"], &s["dead"]),
+            (&1.into(), &1.into(), &0.into()),
+            "{out}"
+        );
+        assert_eq!(json["references"][0]["status"], "ok", "{out}");
+        assert_eq!(json["references"][1]["status"], "timeout", "{out}");
+        assert_eq!(json["references"][1]["notes"], "No answer within 3000 ms");
+        let written = std::fs::read_to_string(&file).unwrap();
+        assert!(written.contains("status: timeout"), "{written}");
+        server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn a_title_that_is_only_the_url_becomes_the_pages_title() {
+        // Needs Chrome (ADR-004). A sign-in page's title is not the page's.
+        let base = serve();
+        let (_dir, file) = references_for(&base, &["/report", "/fortune", "/login"]);
+        let edited = std::fs::read_to_string(&file)
+            .unwrap()
+            .replace("title: R0", &format!("title: {base}/report"))
+            .replace("title: R2", &format!("title: {base}/login"));
+        std::fs::write(&file, edited).unwrap();
+        let output = verify_refs_core(&args_for(&file, None)).await.unwrap();
+        let new: Vec<_> = output
+            .references
+            .iter()
+            .map(|r| r.new_title.as_deref())
+            .collect();
+        assert_eq!(new, [Some("Quarterly report"), None, None]);
+        let text = std::fs::read_to_string(&file).unwrap();
+        let refs: ReferencesFile = serde_saphyr::from_str(&text).unwrap();
+        let titles: Vec<_> = refs.references.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["Quarterly report", "R1", &format!("{base}/login")]);
     }
 
     #[tokio::test]
@@ -454,10 +605,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_panicked_check_ends_the_run_with_an_error() {
-        let ok = VerifyResult {
-            status: Status::Ok,
-            notes: None,
-        };
+        let ok = VerifyResult::new(Status::Ok, None);
         assert_eq!(settled(Ok(Ok(ok))).unwrap().status, Status::Ok);
         let err = settled(Err("boom".into())).err().unwrap();
         assert_eq!(err.to_string(), "Internal error in ref: boom");
@@ -661,10 +809,12 @@ pub(crate) mod tests {
             Status::Login,
             Status::Redirect,
             Status::Blocked,
+            Status::Timeout,
         ];
-        let summary = compute_summary(9, 2, &statuses);
-        assert_eq!(summary.total, 9);
-        assert_eq!(summary.verified, 7);
+        let summary = compute_summary(10, 2, &statuses);
+        assert_eq!(summary.total, 10);
+        assert_eq!(summary.verified, 8);
+        assert_eq!(summary.timeout, 1);
         assert_eq!(summary.blocked, 1);
         assert_eq!(summary.ok, 1);
         assert_eq!(summary.dead, 2);

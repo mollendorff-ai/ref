@@ -188,6 +188,16 @@ Verify references.yaml entries by fetching each URL.
 }
 ```
 
+The result has a `summary` of counts and `references`, one entry per URL checked, dry run or not:
+
+```json
+{"url": "https://example.com/", "status": "ok", "was": "pending", "new_title": "Example Domain"}
+```
+
+`was` is there when the status changed, `new_title` when the entry had only its URL for a title, and `notes` when there is a reason to give.
+A page that does not answer in time is tried once more, alone, and is then `timeout`, not `dead`.
+So a call can take longer than `timeout` for each slow page.
+
 ### ref_refresh_data
 
 Extract live data (amounts, percentages, statistics) from URLs.

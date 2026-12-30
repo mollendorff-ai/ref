@@ -4,6 +4,17 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Added
+
+- `ref verify-refs` lists every reference it checked in `references`, with its status, the status before when it changed, and the reason, also with `--dry-run` (VERIFY_REFS, ADR-011).
+- `ref verify-refs` gives an entry whose title is only its URL the page's title, when the page is `ok`.
+
+### Changed
+
+- `ref verify-refs` tries a page that does not answer in time once more, alone, and then records the new status `timeout`, counted apart; it was `dead` after one try.
+  It does not exit `1` for it.
+  An older ref does not read a references.yaml with this status.
+
 ## [1.16.0] - 2026-12-29
 
 ### Changed

@@ -166,7 +166,7 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
 | `ref fetch <url>` | Render page via Chrome, output structured JSON |
 | `ref pdf <file\|url>` | Extract text and tables from PDFs |
 | `ref scan <files>` | Find URLs in Markdown, build references.yaml |
-| `ref verify-refs <file>` | Check reference entries, update status |
+| `ref verify-refs <file>` | Check reference entries, update status, list each result |
 | `ref check-links <file>` | Validate URL health (HTTP status codes) |
 | `ref refresh-data --url <url>` | Pull amounts and percentages from a page's main content, each with the words around it |
 | `ref login [urls]` | Open Chrome with ref's saved profile to sign in to your sites once |
@@ -176,7 +176,7 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
 
 Exit codes: `0` when everything succeeded, `1` when any URL or file failed, `2` when the command itself failed, `130` when stopped by Ctrl-C or SIGTERM.
 For `ref fetch` and `ref pdf`, a page failed when its `status` is anything but `ok`: a login page, a paywall, a redirect to another host, a bot check and an empty page exit `1` like a dead one, and every page is still printed ([ADR-009](docs/adr/ADR-009-EXIT-CODES.md)).
-`ref check-links` counts a redirect to another host as failed; `ref verify-refs` exits `1` only for `dead` references, since a paper behind a paywall or a bot check still exists.
+`ref check-links` counts a redirect to another host as failed; `ref verify-refs` exits `1` only for `dead` references, since a paper behind a paywall or a bot check still exists, and a page that did not answer in time may.
 A Chrome that crashes or stops answering counts as the command failing (exit code `2`, no report), never as a failed URL.
 
 ### References file
@@ -187,6 +187,12 @@ Entries that are already duplicates in the file are merged the same way: citatio
 When a scanned file no longer cites a URL, that file is removed from the entry's `cited_in`; files not scanned this time are left alone.
 An entry cited nowhere is kept with status `stale`, `ref verify-refs` skips it, and it goes back to `pending` once a file cites it again.
 The JSON output counts these as `merged_urls` and `stale_urls`.
+
+`ref verify-refs` opens each URL and writes the entry's status, the time and a note with the reason.
+A page that does not answer within `--timeout` is tried once more, alone, and is then `timeout`, not `dead` ([ADR-011](docs/adr/ADR-011-SLOW-REFERENCES.md)).
+A title that is only the URL becomes the page's title when the page is `ok`; a title you wrote is kept.
+The JSON output lists each entry checked in `references`: `url`, `status`, `was` (the status before, if it changed), `new_title` and `notes`.
+With `--dry-run` the list is the same and the file is not changed.
 Progress goes to stderr; JSON goes to stdout.
 
 ## Signed-in pages: your saved profile
