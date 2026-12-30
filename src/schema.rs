@@ -63,6 +63,8 @@ pub enum Status {
     Login,
     /// A bot check in place of the page; whether the page is still there is not known
     Blocked,
+    /// No answer in time, twice; the page may be slow, or gone
+    Timeout,
     /// No scanned file cites it any more; kept for its history, and not verified
     Stale,
 }
@@ -77,6 +79,7 @@ impl std::fmt::Display for Status {
             Status::Paywall => write!(f, "paywall"),
             Status::Login => write!(f, "login"),
             Status::Blocked => write!(f, "blocked"),
+            Status::Timeout => write!(f, "timeout"),
             Status::Stale => write!(f, "stale"),
         }
     }
@@ -107,6 +110,7 @@ mod tests {
             Status::Paywall,
             Status::Login,
             Status::Blocked,
+            Status::Timeout,
             Status::Stale,
         ];
         let names: Vec<String> = all.iter().map(ToString::to_string).collect();
@@ -124,6 +128,7 @@ mod tests {
         assert_eq!(Status::Paywall.to_string(), "paywall");
         assert_eq!(Status::Login.to_string(), "login");
         assert_eq!(Status::Blocked.to_string(), "blocked");
+        assert_eq!(Status::Timeout.to_string(), "timeout");
         assert_eq!(Status::Stale.to_string(), "stale");
     }
 

@@ -128,7 +128,7 @@ impl BrowserPage {
                 self.chrome.proxy.as_deref(),
                 self.chrome.environment_credentials,
             )),
-            Err(_) => Some("Navigation timeout".to_string()),
+            Err(_) => Some(NAVIGATION_TIMEOUT.to_string()),
         };
         if let Some(error) = error {
             // Rule 3: a Chrome that no longer answers is not the site's fault
@@ -308,7 +308,19 @@ pub struct PageResult {
     pub error: Option<String>,
 }
 
+/// The error of a page that did not load within the caller's time limit
+const NAVIGATION_TIMEOUT: &str = "Navigation timeout";
+
 impl PageResult {
+    /// Whether the page failed because no answer came in time: ref's limit ran
+    /// out, or Chrome's own (labelled `TIMEOUT`). The page may be slow, not gone.
+    #[must_use]
+    pub fn timed_out(&self) -> bool {
+        self.error
+            .as_deref()
+            .is_some_and(|e| e == NAVIGATION_TIMEOUT || e.starts_with("TIMEOUT: "))
+    }
+
     /// A navigation that failed with `error`: no status, type or title
     #[must_use]
     pub fn failed(error: String) -> Self {
@@ -365,6 +377,8 @@ mod tests {
     fn a_failed_navigation_has_only_its_error() {
         let failed = PageResult::failed("TIMEOUT: slow".into());
         assert_eq!(failed.error.as_deref(), Some("TIMEOUT: slow"));
+        assert!(failed.timed_out(), "Chrome's own time limit");
+        assert!(!PageResult::failed("DNS_FAILED: gone".into()).timed_out());
         assert!(failed.status.is_none() && failed.mime.is_none() && failed.title.is_none());
     }
 
@@ -381,6 +395,7 @@ mod tests {
         let started = std::time::Instant::now();
         let result = page.goto(&url, 1_000).await.unwrap();
         assert_eq!(result.error.as_deref(), Some("Navigation timeout"));
+        assert!(result.timed_out());
         assert!(started.elapsed() < Duration::from_secs(10));
         // The site was slow, not Chrome
         assert!(pool.is_alive().await);

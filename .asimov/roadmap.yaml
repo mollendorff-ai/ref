@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: VERIFY_REFS
+current: WIKIPEDIA_CHROME
 
 shipped:
   - version: "1.5.1"
@@ -72,12 +72,7 @@ upcoming:
   - summary: "verify-refs tells a slow page from a dead one, and says which"
     goal: "VERIFY_REFS"
     deliverables:
-      - "Found: a page that does not answer within --timeout is recorded dead, with the note \"Navigation timeout\" only in the file (https://httpbin.org/delay/5 with --timeout 3000); the printed summary counts it with the 404s"
-      - "Found: --dry-run prints the counts only, so it cannot show which entries would change"
-      - "Found: a verified entry keeps title: <its URL>, though the page had a title"
-      - "A timeout is its own outcome (not dead), retried once alone before it is recorded; the summary counts it apart"
-      - "The output lists each entry checked with its status and note, dry run or not"
-      - "Fill a title that is only the URL with the page's title"
+      - "Done (unreleased, ADR-011): timeout is its own status, recorded after a second try alone and counted apart; the output lists each entry checked with its status and note, dry run or not; a title that is only the URL becomes the page's title"
   - summary: "Wikipedia's page furniture out of the main content"
     goal: "WIKIPEDIA_CHROME"
     deliverables:

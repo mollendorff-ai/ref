@@ -46,11 +46,12 @@ fn severity(status: Status) -> u8 {
         Status::Stale => 0,
         Status::Ok => 1,
         Status::Pending => 2,
-        Status::Paywall => 3,
-        Status::Login => 4,
-        Status::Blocked => 5,
-        Status::Redirect => 6,
-        Status::Dead => 7,
+        Status::Timeout => 3,
+        Status::Paywall => 4,
+        Status::Login => 5,
+        Status::Blocked => 6,
+        Status::Redirect => 7,
+        Status::Dead => 8,
     }
 }
 
@@ -230,6 +231,7 @@ mod tests {
             Status::Stale,
             Status::Ok,
             Status::Pending,
+            Status::Timeout,
             Status::Paywall,
             Status::Login,
             Status::Blocked,
