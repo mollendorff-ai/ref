@@ -245,7 +245,7 @@ fn guarded<T>(
 fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
     let Layout {
         text,
-        indents,
+        lines,
         info,
         heading,
     } = match guarded(|| extract_layout_text(bytes).map_err(|e| e.to_string())) {
@@ -259,7 +259,7 @@ fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
         return page;
     }
 
-    let tables = detect_tables(&text, &indents);
+    let tables = detect_tables(&text, &lines);
 
     let sections = parse_sections(&text);
 

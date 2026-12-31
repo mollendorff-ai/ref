@@ -82,8 +82,20 @@ upcoming:
     goal: "PDF_TABLES"
     deliverables:
       - "Done (unreleased): each piece of text goes whole to the column it stands nearest to; superscripts are joined and written as exponents; an alert names the tables with a row out of line; the title is the largest text of page 1"
-      - "Left: a table whose rows are spaced out is split where a row has other cells (arXiv 1706.03762 Table 2 comes as four tables); the numerator of a small stacked fraction reads as an exponent"
-      - "Left: figures with text in them (arXiv 1706.03762, the attention pictures) come out as tables"
+      - "Done (unreleased): cells are lined up by their place on the page; a table whose rows are spaced out stays one (arXiv 1706.03762 Tables 2 and 3); headings over two lines are one header; a label beside several rows goes to the first; a row drawn cell by cell is one row; turned words of a picture are no table; a small fraction reads as 1/√d; a PDF whose line ends were changed to CRLF is read (h15.pdf of 1999)"
+      - "Left: columns less than one font size apart are read as one cell (arXiv 1810.04805: '86.0 91.7', and the headings 'MNLI-m QNLI MRPC'); an alert names the table when such a cell covers two columns"
+      - "Left: a table drawn column by column has its row labels in the text, not in the table (h15.pdf)"
+      - "Left: pictures with upright words in columns (arXiv 1810.04805, Figures 1 to 3) and formulas (arXiv 1412.6980) still come out as tables, and so do labels in plots (arXiv 1207.7214)"
+      - "Left: an exponent inside a small fraction is not marked (arXiv 2001.08361: L^(1/α) under a bar reads L1/α)"
+      - "Left: rows of two headings each naming a column (T5, arXiv 1910.10683: 'CoLA' over 'Matthew's') stay two rows"
+  - summary: "verify-refs does not blame a reference for a proxy that failed"
+    goal: "VERIFY_REFS_PROXY"
+    deliverables:
+      - "Found on 2026-12-30: when the proxy failed (PROXY_FAILED), verify-refs marks the reference dead, which says nothing about the reference; keep its status and say the check could not be made"
+  - summary: "Check Wikipedia's mobile skin"
+    goal: "WIKIPEDIA_MOBILE"
+    deliverables:
+      - "Not tried in WIKIPEDIA_CHROME (HTTP 429): that the main content of an en.m.wikipedia.org page is its article too"
   - summary: "macOS check (manual, on the owner's Mac)"
     goal: "MACOS_CHECK"
     deliverables:

@@ -406,6 +406,11 @@ pub(crate) fn pdf_with_sizes(items: &[(f32, f32, f32, &str)]) -> Vec<u8> {
         writeln!(content, "/F1 {size} Tf 1 0 0 1 {x} {y} Tm ({text}) Tj").unwrap();
     }
     content.push_str("ET");
+    pdf_with_content(&content)
+}
+
+/// A one-page PDF that draws this content; its font is /F1
+pub(crate) fn pdf_with_content(content: &str) -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
