@@ -20,6 +20,8 @@ All notable changes to Möllendorff Ref.
 - `ref fetch` gives the article of a Wikipedia page, or of any other MediaWiki site, without the table of contents, the list of languages, the page menus, the categories, the navigation boxes and the "[edit]" links (WIKIPEDIA_CHROME).
   The page for Canada began with 314 language names, and its 50 links were all to them.
   `--raw` still gives the whole page.
+- `doi` is no longer that of a work the document cites: a link to doi.org on a web page counts only when the page names no other DOI, and a DOI in a PDF only before its list of references.
+  Wikipedia's page for Canada had an OECD report's.
 
 ## [1.16.0] - 2026-12-29
 

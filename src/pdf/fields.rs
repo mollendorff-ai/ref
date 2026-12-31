@@ -31,6 +31,12 @@ static DOI_RE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("constant regex")
 });
 
+/// A line that starts the list of references ("7 References", "BIBLIOGRAPHY")
+static REFERENCES_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?im)^[ \t]*(?:[0-9]+\.?[ \t]+)?(?:references|bibliography|works cited|literature cited)[ \t]*:?[ \t]*$")
+        .expect("constant regex")
+});
+
 /// http(s) URLs in the text
 static URL_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"https?://[^\s\)>\]"']+"#).expect("constant regex"));
@@ -68,8 +74,12 @@ pub(super) fn extract_date(text: &str) -> Option<String> {
     DATE_RE.captures(text).map(|c| c[1].trim().to_string())
 }
 
+/// The first DOI before the list of references, whose DOIs are other works'
 pub(super) fn extract_doi(text: &str) -> Option<String> {
-    DOI_RE.captures(text).map(|c| c[1].trim().to_string())
+    let own = REFERENCES_RE
+        .find(text)
+        .map_or(text, |list| &text[..list.start()]);
+    DOI_RE.captures(own).map(|c| c[1].trim().to_string())
 }
 
 pub(super) fn extract_links(text: &str) -> Vec<Link> {
@@ -207,6 +217,12 @@ mod tests {
             Some("10.1234/abc.def")
         );
         assert_eq!(extract_doi("nothing"), None);
+        // A cited work's DOI is not the document's
+        let list = "7  References\n[1] A paper. doi: 10.1234/cited";
+        assert_eq!(extract_doi(list), None);
+        let own = extract_doi(&format!("https://doi.org/10.1234/own\n{list}"));
+        assert_eq!(own.as_deref(), Some("10.1234/own"));
+        assert!(extract_doi("See the references. doi: 10.1234/own").is_some());
         assert_eq!(
             extract_author("Author: Jane Doe\nbody").as_deref(),
             Some("Jane Doe")

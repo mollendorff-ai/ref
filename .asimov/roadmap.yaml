@@ -77,7 +77,7 @@ upcoming:
     goal: "WIKIPEDIA_CHROME"
     deliverables:
       - "Done (unreleased): on a MediaWiki page the main content is the title and the article's text (#firstHeading and #mw-content-text, the same in every skin tried), without the navigation MediaWiki and its templates put inside the text"
-      - "Found: the doi of a page can be that of a work it cites (https://en.wikipedia.org/wiki/Canada gives an OECD report's), because any link to doi.org counts"
+      - "Done (unreleased), found on the way: the doi of a page was that of a work it cites, because any link to doi.org counted"
   - summary: "PDF tables that are not garbled, or a warning when they may be"
     goal: "PDF_TABLES"
     deliverables:

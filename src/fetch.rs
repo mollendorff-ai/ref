@@ -533,8 +533,15 @@ fn extract_doi(doc: &Html) -> Option<String> {
             return Some(doi);
         }
     }
-    // Check for DOI links
-    select_attr(doc, "a[href*='doi.org']", "href")
+    // A link is the page's own DOI only when it names no other: a page with
+    // several cites them
+    let name = |link: &str| link.rsplit("doi.org/").next().map(str::to_lowercase);
+    let links = selector("a[href*='doi.org/']");
+    let mut links = doc.select(&links).filter_map(|a| a.attr("href"));
+    let first = links.next()?;
+    links
+        .all(|link| name(link) == name(first))
+        .then(|| first.to_string())
 }
 
 /// A selector written in this file, which always parses
@@ -848,6 +855,12 @@ mod tests {
         let link = doi("", "<a href='https://doi.org/10.4/w'>the paper</a>");
         assert_eq!(link.as_deref(), Some("https://doi.org/10.4/w"));
         assert_eq!(doi("", "<p>none</p>"), None);
+        // Linked twice, it is still one DOI; a second one makes them citations
+        let twice =
+            "<a href='https://doi.org/10.4/w'>a</a><a href='http://dx.doi.org/10.4/W'>b</a>";
+        assert_eq!(doi("", twice).as_deref(), Some("https://doi.org/10.4/w"));
+        let cited = "<a href='https://doi.org/10.4/w'>a</a><a href='https://doi.org/10.5/v'>b</a>";
+        assert_eq!(doi("", cited), None);
     }
 
     #[tokio::test]
