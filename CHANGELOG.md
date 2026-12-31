@@ -15,6 +15,12 @@ All notable changes to Möllendorff Ref.
   It does not exit `1` for it.
   An older ref does not read a references.yaml with this status.
 
+### Fixed
+
+- `ref fetch` gives the article of a Wikipedia page, or of any other MediaWiki site, without the table of contents, the list of languages, the page menus, the categories, the navigation boxes and the "[edit]" links (WIKIPEDIA_CHROME).
+  The page for Canada began with 314 language names, and its 50 links were all to them.
+  `--raw` still gives the whole page.
+
 ## [1.16.0] - 2026-12-29
 
 ### Changed

@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: WIKIPEDIA_CHROME
+current: PDF_TABLES
 
 shipped:
   - version: "1.5.1"
@@ -76,8 +76,8 @@ upcoming:
   - summary: "Wikipedia's page furniture out of the main content"
     goal: "WIKIPEDIA_CHROME"
     deliverables:
-      - "Found: ref fetch https://en.wikipedia.org/wiki/Canada starts with \"Toggle the table of contents\", the table of contents, then a section listing the 314 language editions; --selector '#mw-content-text' is clean"
-      - "Drop the table of contents, language list and page tools that MediaWiki marks (for example .vector-toc, #p-lang-btn, .vector-page-toolbar, .mw-editsection) in content::main_content, with a fixture test"
+      - "Done (unreleased): on a MediaWiki page the main content is the title and the article's text (#firstHeading and #mw-content-text, the same in every skin tried), without the navigation MediaWiki and its templates put inside the text"
+      - "Found: the doi of a page can be that of a work it cites (https://en.wikipedia.org/wiki/Canada gives an OECD report's), because any link to doi.org counts"
   - summary: "PDF tables that are not garbled, or a warning when they may be"
     goal: "PDF_TABLES"
     deliverables:

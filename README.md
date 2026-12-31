@@ -77,6 +77,7 @@ ref fetch https://example.com/report 2>/dev/null | jq .
 
 - Paragraphs, lists, tables, block quotes and definition lists are kept in document order; lists and tables come out as Markdown.
 - Navigation, headers, footers, asides and forms outside the article are dropped (`--raw` keeps them).
+  Of a Wikipedia page, or any other MediaWiki site's, only the title and the article's text are kept, without its table of contents and navigation boxes.
 - Code blocks go to a separate `code` array with the detected language.
 - Text before the first heading goes into a section whose heading is `Content` (level 1).
 - Null fields and empty arrays are omitted.

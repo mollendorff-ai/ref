@@ -262,8 +262,35 @@ const MAIN_SELECTORS: [&str; 8] = [
 static ARTICLE: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("article").expect("constant selector"));
 
-/// The HTML of a page's own content: the first match of [`MAIN_SELECTORS`],
-/// else the whole body (its page chrome is skipped by [`extract_sections`]).
+/// What `MediaWiki` and its common templates put inside an article's text to
+/// move around or edit the wiki
+const WIKI_TOOLS: &str = "#toc, .toc, .mw-editsection, .mw-jump-link, .mw-cite-backlink, \
+                          .navbox, .navbar, .printfooter";
+
+/// The title and text of a `MediaWiki` page (Wikipedia, for one), without the
+/// wiki's own tools. Every skin gives these two the same ids, and puts the
+/// language list, the menus and the categories around them, often in `main`.
+fn wiki_content(doc: &Html) -> Option<String> {
+    let text = doc
+        .select(&selector("body.mediawiki #mw-content-text"))
+        .next()?;
+    let heading = doc.select(&selector("#firstHeading")).next();
+    let heading = heading.map_or_else(String::new, |h| h.html());
+    let mut page = Html::parse_document(&format!("<main>{heading}{}</main>", text.html()));
+    let tools: Vec<_> = page
+        .select(&selector(WIKI_TOOLS))
+        .map(|tool| tool.id())
+        .collect();
+    for id in tools {
+        let mut tool = page.tree.get_mut(id).expect("an id from this tree");
+        tool.detach();
+    }
+    Some(page.html())
+}
+
+/// The HTML of a page's own content: the article of a wiki page
+/// ([`wiki_content`]), else the first match of [`MAIN_SELECTORS`], else the
+/// whole body (its page chrome is skipped by [`extract_sections`]).
 ///
 /// When that element holds exactly one `article` with at least a third of its
 /// text, the article is the content: a repository page around its README (on
@@ -272,6 +299,9 @@ static ARTICLE: LazyLock<Selector> =
 /// it is.
 #[must_use]
 pub fn main_content(doc: &Html) -> String {
+    if let Some(article) = wiki_content(doc) {
+        return article;
+    }
     for css in MAIN_SELECTORS {
         if let Some(el) = doc.select(&selector(css)).next() {
             return sole_article(el).unwrap_or(el).html();
@@ -467,6 +497,46 @@ mod tests {
         assert!(main_of(&plain).starts_with("<main>"));
         // No main content element at all: the body
         assert!(main_of("<p>Just text</p>").starts_with("<body>"));
+    }
+
+    #[test]
+    fn a_wiki_page_is_its_article_without_the_wikis_tools() {
+        // As Wikipedia (Vector 2022) and older skins (the list of contents
+        // inside the text) serve it, on 2026-12-31
+        let page = r##"<body class="mediawiki skin-vector-2022"><main id="content">
+            <header><nav><label>Toggle the table of contents</label><h2>Contents</h2>
+            <ul><li>1 Etymology</li></ul></nav><h1 id="firstHeading">Canada</h1>
+            <div id="p-lang-btn"><label>314 languages</label><ul><li><a href="/fr">Français</a></li></ul></div></header>
+            <div class="vector-page-toolbar">Read View history</div>
+            <div id="siteSub">From Wikipedia, the free encyclopedia</div>
+            <a class="mw-jump-link" href="#x">Jump to search</a>
+            <div id="mw-content-text"><p>Canada is a country.</p>
+            <aside>Capital: Ottawa</aside>
+            <div id="toc" class="toc"><h2>Contents</h2><ul><li>1 Etymology</li></ul></div>
+            <div class="mw-heading"><h2>Etymology</h2><span class="mw-editsection">[edit]</span></div>
+            <p>From a word for village.</p>
+            <ol><li><span class="mw-cite-backlink"><a href="#r">Jump up</a></span> A source.</li></ol>
+            <div class="navbox"><div class="navbar">v t e</div>Countries of North America</div>
+            <div class="printfooter">Retrieved from the wiki</div></div>
+            <div id="catlinks">Categories: Countries</div></main></body>"##;
+        let main = main_of(page);
+        let out = extract_sections(&Html::parse_document(&main), 0, 0, false);
+        let found: Vec<_> = out
+            .sections
+            .iter()
+            .map(|s| (s.level, s.heading.as_str(), s.content.as_str()))
+            .collect();
+        let expected = [
+            (1, "Canada", "Canada is a country.\n\nCapital: Ottawa"),
+            (2, "Etymology", "From a word for village.\n\n1. A source."),
+        ];
+        assert_eq!(found, expected);
+        assert!(!main.contains("/fr"), "nor do its links count: {main}");
+        // A wiki page without a title still has its text; the same classes on
+        // another site mean nothing
+        let bare = "<body class='mediawiki'><div id='mw-content-text'><p>Text.</p></div></body>";
+        assert!(main_of(bare).contains("Text."));
+        assert!(main_of("<main><div class='toc'>Mine</div></main>").contains("Mine"));
     }
 
     #[test]
