@@ -92,6 +92,8 @@ struct Row {
     y: f64,
     size: f64,
     runs: Vec<Run>,
+    /// Whether it was put together from lines, see [`Row::take_stacked`]
+    stacked: bool,
 }
 
 impl Row {
@@ -100,6 +102,7 @@ impl Row {
         Self {
             y: place.y,
             size: place.size,
+            stacked: false,
             runs: runs
                 .map(|(text, &(start, end))| Run { start, end, text })
                 .collect(),
@@ -123,6 +126,39 @@ impl Row {
         };
         let [run] = &self.runs[..] else { return false };
         above.runs.len() > 2 && (0.0..1.5).contains(&self.below(above)) && within(run)
+    }
+
+    /// Whether some cell is a number
+    fn has_numbers(&self) -> bool {
+        self.runs.iter().any(|run| has_numeric_value(&run.text))
+    }
+
+    /// Take in the next line of a row that is drawn cell by cell, each cell of
+    /// two lines: the line starts with the rest of this row's last cell, and
+    /// goes on with the next cell, back at the height of the first lines.
+    /// Gives the line back when it is not one.
+    fn take_stacked(&mut self, line: Self) -> Option<Self> {
+        let [.., before, last] = &mut self.runs[..] else {
+            return Some(line);
+        };
+        let [first, rest @ ..] = &line.runs[..] else {
+            return Some(line);
+        };
+        let under = first.start > before.end && first.overlaps((last.start, last.end));
+        let moved = (line.y - self.y).abs() / self.size;
+        let goes_on = match rest {
+            [cell, ..] => moved < 0.3 && cell.start > last.end,
+            [] => moved < 1.5 && self.stacked,
+        };
+        if !(under && goes_on) {
+            return Some(line);
+        }
+        last.text = format!("{} {}", last.text, first.text);
+        last.start = last.start.min(first.start);
+        last.end = last.end.max(first.end);
+        self.runs.extend_from_slice(rest);
+        self.stacked = true;
+        None
     }
 
     /// Whether this row's only cell stands beside several rows, of which
@@ -169,6 +205,13 @@ fn regions(text: &str, places: &[Line], config: &TableConfig) -> Vec<Vec<Vec<Row
             continue;
         }
         let mut row = Row::new(line, place);
+        let above = region.last_mut().and_then(|part| part.last_mut());
+        if let (Some(above), false) = (above, blank_since_last) {
+            match above.take_stacked(row) {
+                Some(line) => row = line,
+                None => continue,
+            }
+        }
         let mut takes = is_row(line, place);
         let above = region.last().and_then(|part| part.last());
         let next = lines[i + 1..].iter().find(|(line, _)| !blank(line));
@@ -182,7 +225,10 @@ fn regions(text: &str, places: &[Line], config: &TableConfig) -> Vec<Vec<Vec<Row
         }
         row.runs.splice(0..0, label.drain(..));
         let differs = above.is_some_and(|above| above.runs.len() != row.runs.len());
+        // Too far down for a row of the same table, or the first of another:
+        // its caption, or headings after numbers
         let far = above.is_some_and(|above| !(0.0..config.row_pitch).contains(&row.below(above)));
+        let far = far || is_caption(line) || !row.has_numbers() && has_data(&region);
         if !takes || blank_since_last && differs && far {
             regions.push(std::mem::take(&mut region));
         }
@@ -196,6 +242,18 @@ fn regions(text: &str, places: &[Line], config: &TableConfig) -> Vec<Vec<Vec<Row
     }
     regions.push(region);
     regions
+}
+
+/// Whether a line is the caption of a table or a figure ("Table 2: Results")
+fn is_caption(line: &str) -> bool {
+    let mut words = line.split_whitespace();
+    let named = matches!(words.next(), Some("Table" | "Figure" | "Fig."));
+    named && words.next().is_some_and(has_numeric_value)
+}
+
+/// Whether some row of a region has numbers
+fn has_data(region: &[Vec<Row>]) -> bool {
+    region.iter().flatten().any(Row::has_numbers)
 }
 
 /// The tables of a region: as many of its parts together as share their
@@ -315,7 +373,7 @@ fn is_prose_line(line: &str) -> bool {
 /// stand in the columns
 fn parse_table_region(rows: &[Row], config: &TableConfig) -> Option<(Table, bool)> {
     let aligned = align(rows, config)?;
-    let (headers, data_rows) = match two_line_header(&rows[0], &aligned) {
+    let (headers, data_rows) = match two_line_header(rows, &aligned) {
         Some(headers) => (Some(headers), aligned.cells[2..].to_vec()),
         None => detect_header_row(&aligned.cells),
     };
@@ -426,18 +484,21 @@ fn nearest_columns(row: &[Run], columns: &[(f64, f64)]) -> Vec<usize> {
 /// The second row goes on with the first ("Sequential" over "Operations") or
 /// divides it ("BLEU" over "EN-DE" and "EN-FR"), so each of its cells is read
 /// after the cell of the first row that it stands nearest to.
-fn two_line_header(first: &Row, table: &Aligned) -> Option<Vec<String>> {
+///
+/// A row that only goes on stands nearer to the first than to the numbers:
+/// one as far from both is a row of its own.
+fn two_line_header(rows: &[Row], table: &Aligned) -> Option<Vec<String>> {
     let [top, second, data, ..] = &table.cells[..] else {
         return None;
     };
     let numbers = |row: &[String]| row.iter().any(|cell| has_numeric_value(cell));
-    let divided = second.iter().filter(|cell| !cell.is_empty()).count();
+    let under_first = second.iter().filter(|cell| !cell.is_empty()).count();
     let digits = || data.concat().contains(|c: char| c.is_ascii_digit());
-    let over_data = numbers(data) || divided == 1 && digits();
+    let over_data = numbers(data) || under_first == 1 && digits();
     if !second[0].is_empty() || numbers(top) || numbers(second) || !over_data {
         return None;
     }
-    let cells = &first.runs[usize::from(!top[0].is_empty())..];
+    let cells = &rows[0].runs[usize::from(!top[0].is_empty())..];
     let over = |column: (f64, f64)| {
         let nearest = |a: &usize, b: &usize| {
             let off = |i: usize| cells[i].off_middle(column);
@@ -456,11 +517,15 @@ fn two_line_header(first: &Row, table: &Aligned) -> Option<Vec<String>> {
     }
     // As many words as columns under them: the headings of these columns, too
     // close to each other to be told apart, and not one heading for all
-    let glued = cells
-        .iter()
-        .zip(shares)
-        .any(|(cell, columns)| columns > 1 && cell.text.split_whitespace().count() == columns);
-    (!glued).then_some(header)
+    let glued = |(cell, &columns): (&Run, &usize)| {
+        columns > 1 && cell.text.split_whitespace().count() == columns
+    };
+    if cells.iter().zip(&shares).any(glued) {
+        return None;
+    }
+    let divides = shares.iter().any(|columns| *columns > 1);
+    let nearer = rows[1].below(&rows[0]) + 0.05 < rows[2].below(&rows[1]);
+    (divides || nearer).then_some(header)
 }
 
 /// Detect if the first row is a header
@@ -795,6 +860,7 @@ mod tests {
                     Attention   O(1)   O(n)   O(1)\nRecurrent   O(n)   O(n)   O(n)\n";
         let mut lines = placed(text, &[0, 23, 0, 0]);
         for i in [2, 3] {
+            lines[i].y += 2.0;
             lines[i].spans = vec![(0.0, 45.0), (70.0, 90.0), (140.0, 145.0), (190.0, 210.0)];
         }
         let tables = detect_tables(text, &lines);
@@ -804,6 +870,10 @@ mod tests {
             Some(&["Layer", "Complexity", "Sequential Operations", "Path"].map(String::from)[..])
         );
         assert_eq!(tables[0].rows.len(), 2);
+        // As far from the numbers as from the first line, it is a row
+        lines[1].y += 1.0;
+        lines[2].y -= 1.0;
+        assert_eq!(detect_tables(text, &lines)[0].rows.len(), 4);
         // A line that stands under no cell but the first ends the table
         let config = TableConfig::default();
         let above = row("Layer     Complexity   Path", 0);
@@ -829,7 +899,10 @@ mod tests {
             guessed: false,
             fits: true,
         };
-        let header = two_line_header(&row("Model", 0), &table);
+        let mut rows = [row("Model", 0), row("EN", 10), row("GNMT   24.6", 0)];
+        rows[1].y = 10.0;
+        rows[2].y = 24.0;
+        let header = two_line_header(&rows, &table);
         assert_eq!(header, Some(vec!["Model".into(), "EN".into()]));
     }
 
@@ -882,6 +955,56 @@ mod tests {
         assert!(!row("a   b", 0).labels(&row("c   d", 0), &config));
         lines[2].spans = vec![(0.0, 5.0), (85.0, 105.0)];
         assert_eq!(detect_tables(text, &lines)[0].rows.len(), 3);
+    }
+
+    #[test]
+    fn headings_after_numbers_and_captions_start_a_new_table() {
+        // Blocks under each other, with a blank line and other cells
+        let text = "Model   CoLA   SST\nBase   51.1   95.2\n\nRTE   WNLI\n80.1   78.8\n";
+        let mut lines = placed(text, &[]);
+        lines[1].spans = lines[0].spans.clone();
+        lines[3].spans = lines[0].spans[1..].to_vec();
+        lines[4].spans = lines[3].spans.clone();
+        lines[3].y = 24.0;
+        lines[4].y = 36.0;
+        assert_eq!(detect_tables(text, &lines).len(), 2);
+        let numbers = text.replace("RTE   WNLI", "70.1   68.8");
+        assert_eq!(detect_tables(&numbers, &lines).len(), 1);
+        // The caption is no row
+        let text = "Model   CoLA   SST\nBase   51.1   95.2\n\nTable 2:  Results\n";
+        let mut lines = placed(text, &[]);
+        lines[1].spans = lines[0].spans.clone();
+        lines[3].y = 24.0;
+        let tables = detect_tables(text, &lines);
+        assert!(!tables[0].markdown.contains("Results"), "{tables:?}");
+        for no in ["Table   Price", "Tables 2", ""] {
+            assert!(!is_caption(no), "{no}");
+        }
+        assert!(is_caption("Figure 3: Loss") && is_caption("Fig. 3"));
+    }
+
+    #[test]
+    fn a_row_drawn_cell_by_cell_is_one_row() {
+        // Each cell of the second row has two lines, drawn one after the other
+        let text = "SAT     7 %    700 / 800    690 / 800\nUSABO   3 %    87 / 150\n\
+                    (99th)     43 / 150\n(31st)\nLSAT    39 %   161 / 170    167 / 170\n";
+        let mut lines = placed(text, &[]);
+        let spans = [(0.0, 25.0), (40.0, 55.0), (75.0, 120.0), (135.0, 180.0)];
+        lines[0].spans = spans.to_vec();
+        lines[1].spans = spans[..3].to_vec();
+        lines[2].spans = vec![(80.0, 110.0), spans[3]];
+        lines[3].spans = vec![(140.0, 170.0)];
+        lines[4].spans = spans.to_vec();
+        lines[2].y = 12.0;
+        lines[3].y = 20.0;
+        lines[4].y = 32.0;
+        let tables = detect_tables(text, &lines);
+        assert_eq!(tables.len(), 1, "{tables:?}");
+        let whole = "|USABO|3 %|87 / 150 (99th)|43 / 150 (31st)|\n|LSAT|";
+        assert!(tables[0].markdown.contains(whole), "{tables:?}");
+        // Not under a row of one cell, and no line without cells
+        assert!(row("a", 0).take_stacked(row("b", 0)).is_some());
+        assert!(row("a   b", 0).take_stacked(row(" ", 0)).is_some());
     }
 
     #[test]

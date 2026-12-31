@@ -29,11 +29,11 @@ All notable changes to Möllendorff Ref.
 - **A PDF table whose rows are spaced out is one table**, also where its rows have different numbers of cells: Table 2 of the same paper came as four tables, and Table 3 as three with most rows missing (PDF_TABLES).
   Cells are lined up by where they stand on the page, not by a count of characters.
 - Column headings over two lines are one header: "Sequential Operations", "BLEU EN-DE", "BLEU EN-FR".
-  A label beside several rows is in the first of these.
+  A label beside several rows is in the first of these, and a row drawn cell by cell, each of two lines, is one row.
 - The words of a picture that are printed up the page no longer come out as tables.
 - `ref pdf` reads a PDF whose line ends were changed from LF to CRLF on the way, such as the Federal Reserve's `h15.pdf` of 1999; it said "invalid file trailer".
 - A superscript in a PDF is an exponent, not more digits: `10¹⁸`, where ref gave `1018`; it no longer breaks the line either.
-  A small fraction in a line of text reads `1/√d`, not `¹√d`.
+  A small fraction in a line of text reads `1/√d`, not `¹√d`: ref looks for the bar drawn between its two parts, so a superscript over a subscript is never taken for one.
 - The title of a PDF without a usable one in its metadata is the largest text of its first page, over all its lines, not the first line.
 
 ## [1.16.0] - 2026-12-29
