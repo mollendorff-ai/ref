@@ -890,22 +890,51 @@ pub(crate) mod tests {
         assert_eq!(late, "did not answer within 30000 ms");
     }
 
+    /// A Chrome that starts and never answers: a script that says where it
+    /// listens, as Chrome does, and a socket there that takes the connection
+    /// and stays silent. (The real one may answer within any budget: a budget
+    /// of zero lasts up to the end of the millisecond.)
+    #[cfg(unix)]
+    fn silent_chrome(folder: &Path) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            let mut open = Vec::new();
+            for stream in listener.incoming() {
+                open.push(tungstenite::accept(stream.unwrap()));
+            }
+        });
+        let script = format!(
+            "#!/bin/sh\necho 'DevTools listening on ws://{address}/devtools/browser/1' >&2\nexec sleep 60\n"
+        );
+        let path = folder.join("silent-chrome");
+        std::fs::write(&path, script).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
     #[tokio::test]
     async fn rule_6_a_chrome_that_does_not_answer_at_start_leaves_no_profile() {
-        // Needs Chrome (ADR-004). A zero budget: the first answer cannot come in time.
-        let err = BrowserPool::start(1, FRESH, with_budget(Duration::ZERO)).await;
+        let home = tempfile::tempdir().unwrap();
+        let chrome = silent_chrome(home.path());
+        let silent = || StartOptions {
+            chrome: Ok(chrome.clone()),
+            ..with_budget(Duration::from_millis(200))
+        };
+        let err = BrowserPool::start(1, FRESH, silent()).await;
         let err = err.err().expect("start failed").to_string();
         assert!(
-            err.starts_with("Chrome started but did not answer"),
+            err.starts_with("Chrome started but did not answer within 200 ms"),
             "{err}"
         );
         let dir = err.split("(profile ").nth(1).unwrap().trim_end_matches(')');
         assert!(!Path::new(dir).exists(), "{dir} was left behind");
 
         // A saved profile is the user's: it stays
-        let home = tempfile::tempdir().unwrap();
         let saved = ProfileChoice::Folder(home.path().join("saved"));
-        let err = BrowserPool::start(1, Some(&saved), with_budget(Duration::ZERO)).await;
+        let err = BrowserPool::start(1, Some(&saved), silent()).await;
         assert!(err.is_err());
         assert!(
             home.path().join("saved").is_dir(),
