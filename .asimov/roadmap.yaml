@@ -94,7 +94,6 @@ upcoming:
       - "After --proxy (ADR-007, run on Linux only): on the Mac, fetch a page and a PDF through a proxy, for example ssh -D 1080 host with --proxy socks5://127.0.0.1:1080, and run ref login --proxy ... to see Chrome's sign-in window use it"
 
 backlog:
-  - "ref refresh-data keeps the first 10 amounts and 10 percentages of a page and does not say when it left some out"
   - summary: "Explain the failure of the fetch test that waits for content loaded after the page loads"
     goal: "FETCH_TEST_FAILURE"
     deliverables:

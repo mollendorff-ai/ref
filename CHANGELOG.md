@@ -9,6 +9,7 @@ All notable changes to Möllendorff Ref.
 - `ref verify-refs` lists every reference it checked in `references`, with its status, the status before when it changed, and the reason, also with `--dry-run` (VERIFY_REFS, ADR-011).
 - `ref verify-refs` gives an entry whose title is only its URL the page's title, when the page is `ok`.
 - `ref pdf` says in `alerts` which tables have a row that does not line up with the others, so its cells may be in the wrong column (PDF_TABLES).
+- `ref refresh-data` says in `alerts` how many amounts or percentages a page has when it gives only the first 10.
 
 ### Changed
 
