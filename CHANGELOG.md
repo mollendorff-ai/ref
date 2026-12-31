@@ -4,6 +4,11 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-31
+
+**Before you update:** `ref verify-refs` can now write the status `timeout` to references.yaml, and ref 1.16.0 and older cannot read a file that has it.
+Update ref everywhere that file is used.
+
 ### Added
 
 - `ref verify-refs` lists every reference it checked in `references`, with its status, the status before when it changed, and the reason, also with `--dry-run` (VERIFY_REFS, ADR-011).
