@@ -61,7 +61,6 @@ pub fn extract_urls(content: &str) -> Vec<String> {
 pub fn extract_amounts(text: &str) -> Vec<AmountMatch> {
     AMOUNT_RE
         .captures_iter(text)
-        .take(10)
         .map(|cap| {
             let group = |names: &[&str]| names.iter().find_map(|name| cap.name(name));
             let written = |m: Option<Match>| m.map(|m| m.as_str().to_string());
@@ -99,7 +98,6 @@ fn starts_a_word(text: &str, unit: Match<'_>) -> bool {
 pub fn extract_percentages(text: &str) -> Vec<PercentMatch> {
     PERCENT_RE
         .find_iter(text)
-        .take(10)
         .map(|m| PercentMatch {
             raw: m.as_str().to_string(),
             context: context(text, &m.range()),

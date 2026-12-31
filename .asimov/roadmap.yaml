@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: PDF_TABLES
+current: PROXY_AUTH
 
 shipped:
   - version: "1.5.1"
@@ -77,14 +77,13 @@ upcoming:
     goal: "WIKIPEDIA_CHROME"
     deliverables:
       - "Done (unreleased): on a MediaWiki page the main content is the title and the article's text (#firstHeading and #mw-content-text, the same in every skin tried), without the navigation MediaWiki and its templates put inside the text"
-      - "Found: the doi of a page can be that of a work it cites (https://en.wikipedia.org/wiki/Canada gives an OECD report's), because any link to doi.org counts"
+      - "Done (unreleased), found on the way: the doi of a page was that of a work it cites, because any link to doi.org counted"
   - summary: "PDF tables that are not garbled, or a warning when they may be"
     goal: "PDF_TABLES"
     deliverables:
-      - "Found: arXiv 1706.03762 Table 1 puts three columns in one cell (\"O(n2 · d)        O(1)             O(1)\"), splits O(n²·d) across rows at the superscript (\"O(n · d\" / \"2)         O(n)\") and splits a row label (\"Self-Attention (re\" / \"stricted)\"); its markdown has an empty header row"
-      - "Found: the title is taken from the licence line at the top of page 1 (\"Provided proper attribution is provided, Google hereby grants permission to\")"
-      - "Found: ref pdf output has no alerts field, so nothing can warn"
-      - "First an alerts field on PDF output and an alert on tables that look garbled (cells with runs of spaces, rows that end in an open bracket); then column splitting and superscript joining in src/pdf/tables.rs; a better title guess (the largest text on page 1)"
+      - "Done (unreleased): each piece of text goes whole to the column it stands nearest to; superscripts are joined and written as exponents; an alert names the tables with a row out of line; the title is the largest text of page 1"
+      - "Left: a table whose rows are spaced out is split where a row has other cells (arXiv 1706.03762 Table 2 comes as four tables); the numerator of a small stacked fraction reads as an exponent"
+      - "Left: figures with text in them (arXiv 1706.03762, the attention pictures) come out as tables"
   - summary: "macOS check (manual, on the owner's Mac)"
     goal: "MACOS_CHECK"
     deliverables:
@@ -95,7 +94,6 @@ upcoming:
       - "After --proxy (ADR-007, run on Linux only): on the Mac, fetch a page and a PDF through a proxy, for example ssh -D 1080 host with --proxy socks5://127.0.0.1:1080, and run ref login --proxy ... to see Chrome's sign-in window use it"
 
 backlog:
-  - "ref refresh-data keeps the first 10 amounts and 10 percentages of a page and does not say when it left some out"
   - summary: "Explain the failure of the fetch test that waits for content loaded after the page loads"
     goal: "FETCH_TEST_FAILURE"
     deliverables:

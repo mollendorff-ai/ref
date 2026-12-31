@@ -213,7 +213,7 @@ One of `url` or `file` is required.
 Each amount has its `value`, `unit` (the scale as written: `trillion`, `bn`, `K`), `currency`, `raw` text and `context`; each percentage has `raw` and `context`.
 `context` is the value's own line on the page, at most 60 characters on each side, so a bare `81.1%` says what it measures.
 A page that was read and has neither is `success: true` with an alert that says so.
-At most 10 amounts and 10 percentages are returned per page.
+At most 10 amounts and 10 percentages are returned per page; an alert says how many there were when some are left out.
 
 ```json
 {

@@ -8,6 +8,8 @@ All notable changes to Möllendorff Ref.
 
 - `ref verify-refs` lists every reference it checked in `references`, with its status, the status before when it changed, and the reason, also with `--dry-run` (VERIFY_REFS, ADR-011).
 - `ref verify-refs` gives an entry whose title is only its URL the page's title, when the page is `ok`.
+- `ref pdf` says in `alerts` which tables have a row that does not line up with the others, so its cells may be in the wrong column (PDF_TABLES).
+- `ref refresh-data` says in `alerts` how many amounts or percentages a page has when it gives only the first 10.
 
 ### Changed
 
@@ -20,6 +22,12 @@ All notable changes to Möllendorff Ref.
 - `ref fetch` gives the article of a Wikipedia page, or of any other MediaWiki site, without the table of contents, the list of languages, the page menus, the categories, the navigation boxes and the "[edit]" links (WIKIPEDIA_CHROME).
   The page for Canada began with 314 language names, and its 50 links were all to them.
   `--raw` still gives the whole page.
+- `doi` is no longer that of a work the document cites: a link to doi.org on a web page counts only when the page names no other DOI, and a DOI in a PDF only before its list of references.
+  Wikipedia's page for Canada had an OECD report's.
+- **PDF tables are no longer cut inside a word or a number** (PDF_TABLES): each piece of text goes whole to the column it stands nearest to.
+  In the paper "Attention Is All You Need" (arXiv 1706.03762), "semi-supervised" was split over two cells and three columns of Table 1 were in one.
+- A superscript in a PDF is an exponent, not more digits: `10¹⁸`, where ref gave `1018`; it no longer breaks the line either.
+- The title of a PDF without a usable one in its metadata is the largest text of its first page, over all its lines, not the first line.
 
 ## [1.16.0] - 2026-12-29
 

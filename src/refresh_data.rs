@@ -72,6 +72,20 @@ pub struct ExtractedData {
 /// The alert on a page that was read and has no numbers ref looks for
 const NOTHING_FOUND: &str = "No amounts or percentages found in the page's main content";
 
+/// Most amounts, and most percentages, kept from one page
+const MAX_VALUES: usize = 10;
+
+/// Keep the first [`MAX_VALUES`], and say in `alerts` how many there were
+fn keep_first<T>(values: &mut Vec<T>, what: &str, alerts: &mut Vec<String>) {
+    let found = values.len();
+    values.truncate(MAX_VALUES);
+    if values.len() < found {
+        alerts.push(format!(
+            "Only the first {MAX_VALUES} of {found} {what} are given"
+        ));
+    }
+}
+
 /// Report containing all extractions (compact)
 #[derive(Debug, Default, Serialize)]
 pub struct RefreshReport {
@@ -264,9 +278,11 @@ fn extract_numbers(url: &str, http: Option<u16>, html: &str) -> ExtractedData {
         .map(|s| format!("{}\n{}", s.heading, s.content))
         .collect::<Vec<_>>()
         .join("\n");
-    let amounts = extract_amounts(&text);
-    let percentages = extract_percentages(&text);
+    let mut amounts = extract_amounts(&text);
+    let mut percentages = extract_percentages(&text);
     let mut alerts = Vec::new();
+    keep_first(&mut amounts, "amounts", &mut alerts);
+    keep_first(&mut percentages, "percentages", &mut alerts);
     if amounts.is_empty() && percentages.is_empty() {
         alerts.push(NOTHING_FOUND.to_string());
     }
@@ -288,6 +304,30 @@ mod tests {
     use super::*;
     use crate::test_server::{ref_cmd, serve};
     use std::process::ExitCode;
+
+    #[test]
+    fn values_past_the_limit_are_counted_in_an_alert() {
+        let page = |prices: usize, shares: usize| {
+            let text =
+                "<p>It costs $5.</p>".repeat(prices) + &"<p>It is 5% of it.</p>".repeat(shares);
+            extract_numbers(
+                "https://site.example/",
+                None,
+                &format!("<main>{text}</main>"),
+            )
+        };
+        let long = page(12, 11);
+        assert_eq!(long.amounts.map(|a| a.len()), Some(10));
+        assert_eq!(long.percentages.map(|p| p.len()), Some(10));
+        assert_eq!(
+            long.alerts,
+            [
+                "Only the first 10 of 12 amounts are given",
+                "Only the first 10 of 11 percentages are given"
+            ]
+        );
+        assert_eq!(page(10, 10).alerts, Vec::<String>::new());
+    }
 
     #[tokio::test]
     async fn numbers_come_from_every_page_of_a_file_and_failures_stay_with_their_url() {
