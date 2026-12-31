@@ -391,13 +391,19 @@ pub(crate) fn pdf_with_lines(lines: &[&str]) -> Vec<u8> {
 
 /// A one-page PDF with each text drawn at its own (x, y)
 pub(crate) fn pdf_with_text(items: &[(f32, f32, &str)]) -> Vec<u8> {
-    let mut content = String::from("BT /F1 10 Tf\n");
-    for (x, y, text) in items {
+    let sized: Vec<_> = items.iter().map(|&(x, y, t)| (x, y, 10.0, t)).collect();
+    pdf_with_sizes(&sized)
+}
+
+/// A one-page PDF with each text drawn at its own (x, y) and font size
+pub(crate) fn pdf_with_sizes(items: &[(f32, f32, f32, &str)]) -> Vec<u8> {
+    let mut content = String::from("BT\n");
+    for (x, y, size, text) in items {
         let text = text
             .replace('\\', "\\\\")
             .replace('(', "\\(")
             .replace(')', "\\)");
-        writeln!(content, "1 0 0 1 {x} {y} Tm ({text}) Tj").unwrap();
+        writeln!(content, "/F1 {size} Tf 1 0 0 1 {x} {y} Tm ({text}) Tj").unwrap();
     }
     content.push_str("ET");
     let objects = [

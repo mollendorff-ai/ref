@@ -22,7 +22,7 @@ use clap::Args;
 use fields::{
     extract_author, extract_code, extract_date, extract_doi, extract_links, extract_title,
 };
-use layout::extract_layout_text;
+use layout::{extract_layout_text, Layout};
 use sections::{parse_sections, PDF_MAX_SECTIONS, PDF_SECTION_CHARS};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -243,7 +243,12 @@ fn guarded<T>(
 
 /// Extract a PDF held in memory; `name` gives the fallback title.
 fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
-    let (text, info) = match guarded(|| extract_layout_text(bytes).map_err(|e| e.to_string())) {
+    let Layout {
+        text,
+        indents,
+        info,
+        heading,
+    } = match guarded(|| extract_layout_text(bytes).map_err(|e| e.to_string())) {
         Ok(extracted) => extracted,
         Err(why) => return error_page(&file_url, &format!("PDF extraction failed: {why}")),
     };
@@ -254,14 +259,18 @@ fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
         return page;
     }
 
-    let tables = detect_tables(&text);
+    let tables = detect_tables(&text, &indents);
 
     let sections = parse_sections(&text);
 
     let links = extract_links(&text);
 
-    // Title: the PDF's metadata title, else its first line, else the file name
-    let title = info.title.or_else(|| extract_title(&text, name));
+    // Title: the PDF's metadata title, else the largest text of its first
+    // page, else its first line, else the file name
+    let title = info
+        .title
+        .or(heading)
+        .or_else(|| extract_title(&text, name));
 
     let chars: usize = sections
         .iter()
@@ -269,13 +278,20 @@ fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
         .sum();
 
     let truncated = sections.len() == PDF_MAX_SECTIONS || sections.iter().any(|s| s.truncated);
-    let alerts = if truncated {
-        vec![format!(
+    let mut alerts = Vec::new();
+    if truncated {
+        alerts.push(format!(
             "Content truncated: PDF sections are limited to {PDF_SECTION_CHARS} characters and {PDF_MAX_SECTIONS} sections"
-        )]
-    } else {
-        vec![]
-    };
+        ));
+    }
+    let numbers = (1..).zip(&tables).filter(|(_, table)| table.guessed);
+    let guessed: Vec<String> = numbers.map(|(n, _)| n.to_string()).collect();
+    if !guessed.is_empty() {
+        alerts.push(format!(
+            "Table cells may be in the wrong column (tables {}): a row with empty cells does not line up with the others",
+            guessed.join(", ")
+        ));
+    }
 
     PdfPage {
         base: Page {
@@ -323,7 +339,7 @@ fn error_page(url: &str, error: &str) -> PdfPage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_server::{pdf_with_lines, ref_cmd, serve};
+    use crate::test_server::{pdf_with_lines, pdf_with_text, ref_cmd, serve};
     use crate::text::truncate;
     use std::process::ExitCode;
 
@@ -474,6 +490,31 @@ mod tests {
             "{:?}",
             page.base.alerts
         );
+    }
+
+    #[test]
+    fn a_table_with_a_row_out_of_line_is_named_in_an_alert() {
+        let mut items = Vec::new();
+        for (y, row) in [
+            (700.0, ["North", "140", "150"]),
+            (688.0, ["South", "190", "200"]),
+        ] {
+            items.extend(
+                [20.0, 100.0, 180.0]
+                    .into_iter()
+                    .zip(row)
+                    .map(|(x, t)| (x, y, t)),
+            );
+        }
+        items.extend([(140.0, 676.0, "between"), (240.0, 676.0, "7")]);
+        let page = extract_pdf_bytes(
+            &pdf_with_text(&items),
+            "file:///t.pdf".into(),
+            Path::new("t.pdf"),
+        );
+        assert_eq!(page.tables[0].rows.len(), 3, "{:?}", page.tables);
+        let alert = &page.base.alerts[0];
+        assert!(alert.contains("wrong column (tables 1)"), "{alert}");
     }
 
     /// The fixture made by `tests/fixtures/make_report_pdf.py`: a first-line

@@ -13,6 +13,10 @@ pub struct Table {
     pub rows: Vec<Vec<String>>,
     /// Table as markdown (for LLM consumption)
     pub markdown: String,
+    /// True when a row has empty cells and does not line up with the columns,
+    /// so which cells are the empty ones is a guess
+    #[serde(skip)]
+    pub guessed: bool,
 }
 
 /// Configuration for table detection
@@ -43,7 +47,9 @@ impl Default for TableConfig {
 ///
 /// Blank lines inside a table do not end it: PDF text often has an empty line
 /// between rows when the rows are spaced out on the page.
-pub(super) fn detect_tables(text: &str) -> Vec<Table> {
+///
+/// `indents` says where each line starts on the page (none: at the margin).
+pub(super) fn detect_tables(text: &str, indents: &[usize]) -> Vec<Table> {
     let config = TableConfig::default();
     let lines: Vec<&str> = text.lines().collect();
     let mut tables = Vec::new();
@@ -54,7 +60,10 @@ pub(super) fn detect_tables(text: &str) -> Vec<Table> {
     let close = |region: Option<(usize, usize, usize)>, tables: &mut Vec<Table>| {
         if let Some((start, last, count)) = region {
             if count >= config.min_rows {
-                if let Some(table) = parse_table_region(&lines[start..=last], &config) {
+                let indent = |i: usize| indents.get(i).copied().unwrap_or(0);
+                let rows = (start..=last).map(|i| runs(lines[i], indent(i)));
+                let rows: Vec<_> = rows.filter(|row| !row.is_empty()).collect();
+                if let Some(table) = parse_table_region(&rows, &config) {
                     tables.push(table);
                 }
             }
@@ -88,28 +97,57 @@ pub(super) fn detect_tables(text: &str) -> Vec<Table> {
     tables
 }
 
-/// The cells of a line: text runs separated by two or more spaces
-fn cell_runs(line: &str) -> Vec<String> {
-    let mut cells = Vec::new();
-    let mut cell = String::new();
-    let mut spaces = 0;
-    for c in line.trim().chars() {
+/// A piece of a line between column gaps, and where it stands on the line
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Run {
+    /// Character columns: the first one, and the one after the last
+    start: usize,
+    end: usize,
+    text: String,
+}
+
+impl Run {
+    /// How far the run is from a column: columns line up on the left, on the
+    /// right (numbers) or in the middle
+    fn distance(&self, column: (usize, usize)) -> usize {
+        let (start, end) = column;
+        let middle = (self.start + self.end).abs_diff(start + end) / 2;
+        self.start
+            .abs_diff(start)
+            .min(self.end.abs_diff(end))
+            .min(middle)
+    }
+}
+
+/// The text runs of a line that starts at column `indent`, separated by two or
+/// more spaces
+fn runs(line: &str, indent: usize) -> Vec<Run> {
+    let mut runs: Vec<Run> = Vec::new();
+    for (at, c) in (indent..).zip(line.chars()) {
         if c == ' ' || c == '\t' {
-            spaces += 1;
             continue;
         }
-        if spaces >= 2 && !cell.is_empty() {
-            cells.push(std::mem::take(&mut cell));
-        } else if spaces == 1 {
-            cell.push(' ');
+        match runs.last_mut() {
+            Some(run) if at < run.end + 2 => {
+                if at > run.end {
+                    run.text.push(' ');
+                }
+                run.text.push(c);
+                run.end = at + 1;
+            }
+            _ => runs.push(Run {
+                start: at,
+                end: at + 1,
+                text: c.to_string(),
+            }),
         }
-        spaces = 0;
-        cell.push(c);
     }
-    if !cell.is_empty() {
-        cells.push(cell);
-    }
-    cells
+    runs
+}
+
+/// The cells of a line: text runs separated by two or more spaces
+fn cell_runs(line: &str) -> Vec<String> {
+    runs(line, 0).into_iter().map(|run| run.text).collect()
 }
 
 /// A line that is a confident heading ("2.1  Notes on the data") is never a
@@ -185,35 +223,9 @@ fn is_prose_line(line: &str) -> bool {
     has_articles && trimmed.split_whitespace().count() > 6
 }
 
-/// Parse a region of lines into a table
-fn parse_table_region(lines: &[&str], config: &TableConfig) -> Option<Table> {
-    if lines.len() < config.min_rows {
-        return None;
-    }
-
-    // When every row has the same number of cells, split each row on its own
-    // gaps: this keeps right-aligned columns (numbers) intact
-    let split: Vec<Vec<String>> = lines
-        .iter()
-        .map(|l| cell_runs(l))
-        .filter(|cells| !cells.is_empty())
-        .collect();
-    let same_count = split.first().is_some_and(|first| {
-        first.len() >= config.min_columns && split.iter().all(|r| r.len() == first.len())
-    });
-
-    let rows: Vec<Vec<String>> = if same_count {
-        split
-    } else {
-        // Rows with empty cells: find consistent column boundaries across all lines
-        let column_positions = find_column_positions(lines, config)?;
-        lines
-            .iter()
-            .map(|line| extract_cells(line, &column_positions))
-            .filter(|cells| cells.iter().any(|c| !c.is_empty()))
-            .collect()
-    };
-
+/// Parse the rows of a region into a table
+fn parse_table_region(rows: &[Vec<Run>], config: &TableConfig) -> Option<Table> {
+    let (rows, guessed) = align(rows, config)?;
     let (headers, data_rows) = detect_header_row(&rows);
 
     let markdown = generate_table_markdown(headers.as_ref(), &data_rows);
@@ -222,79 +234,71 @@ fn parse_table_region(lines: &[&str], config: &TableConfig) -> Option<Table> {
         headers,
         rows: data_rows,
         markdown,
+        guessed,
     })
 }
 
-/// Find consistent column separator positions across lines
-fn find_column_positions(lines: &[&str], config: &TableConfig) -> Option<Vec<usize>> {
-    let mut all_gaps: Vec<Vec<usize>> = Vec::new();
-
-    for line in lines {
-        let gaps = find_gaps(line, config.min_gap_chars);
-        if !gaps.is_empty() {
-            all_gaps.push(gaps);
-        }
-    }
-
-    if all_gaps.is_empty() {
+/// The cells of each row, one for every column, and whether the place of some
+/// is a guess; `None` when the rows do not share columns.
+///
+/// The fullest rows say where the columns are. A row with fewer runs has empty
+/// cells: each of its runs goes to the column it stands nearest to, in order.
+/// A run is never cut, so no word and no number is split between two cells.
+fn align(rows: &[Vec<Run>], config: &TableConfig) -> Option<(Vec<Vec<String>>, bool)> {
+    let width = rows.iter().map(Vec::len).max()?;
+    if width < config.min_columns {
         return None;
     }
-
-    let mut position_counts: Vec<(usize, usize)> = Vec::new(); // (position, count)
-
-    for gaps in &all_gaps {
-        for &gap_pos in gaps {
-            let mut found = false;
-            for (pos, count) in &mut position_counts {
-                if pos.abs_diff(gap_pos) <= config.column_tolerance {
-                    *count += 1;
-                    *pos = (*pos * (*count - 1) + gap_pos) / *count;
-                    found = true;
-                    break;
-                }
-            }
-            if !found {
-                position_counts.push((gap_pos, 1));
-            }
-        }
-    }
-
-    let threshold = all_gaps.len() / 2;
-    let mut consistent_positions: Vec<usize> = position_counts
-        .into_iter()
-        .filter(|(_, count)| *count >= threshold.max(2))
-        .map(|(pos, _)| pos)
+    let full: Vec<&Vec<Run>> = rows.iter().filter(|row| row.len() == width).collect();
+    let mean = |at: &dyn Fn(&Run) -> usize, i: usize| {
+        full.iter().map(|row| at(&row[i])).sum::<usize>() / full.len()
+    };
+    let columns: Vec<(usize, usize)> = (0..width)
+        .map(|i| (mean(&|run| run.start, i), mean(&|run| run.end, i)))
         .collect();
 
-    consistent_positions.sort_unstable();
-
-    if consistent_positions.is_empty() {
-        None
-    } else {
-        Some(consistent_positions)
+    let mut in_place = full.len();
+    let mut table = Vec::new();
+    for row in rows {
+        let places = nearest_columns(row, &columns);
+        if row.len() < width {
+            let off = |(run, &i): (&Run, &usize)| run.distance(columns[i]);
+            let farthest = row.iter().zip(&places).map(off).max();
+            in_place += usize::from(farthest <= Some(config.column_tolerance));
+        }
+        let mut cells = vec![String::new(); width];
+        for (run, &i) in row.iter().zip(&places) {
+            cells[i].clone_from(&run.text);
+        }
+        table.push(cells);
     }
+    (2 * in_place > rows.len()).then_some((table, in_place < rows.len()))
 }
 
-/// Extract cells from a line using column positions
-fn extract_cells(line: &str, column_positions: &[usize]) -> Vec<String> {
-    let mut cells = Vec::new();
-    let chars: Vec<char> = line.chars().collect();
-
-    let mut start = 0;
-    for &pos in column_positions {
-        if pos < chars.len() {
-            let cell: String = chars[start..pos].iter().collect();
-            cells.push(cell.trim().to_string());
-            start = pos;
+/// The column of each run of a row, left to right, no two in the same one,
+/// with the smallest total distance
+fn nearest_columns(row: &[Run], columns: &[(usize, usize)]) -> Vec<usize> {
+    // best[i][j]: the least distance for the first i runs in the first j columns
+    let far = usize::MAX / 2;
+    let mut best = vec![vec![0; columns.len() + 1]; row.len() + 1];
+    for i in 1..=row.len() {
+        best[i][0] = far;
+        for j in 1..=columns.len() {
+            let here = best[i - 1][j - 1] + row[i - 1].distance(columns[j - 1]);
+            best[i][j] = here.min(best[i][j - 1]);
         }
     }
-
-    if start < chars.len() {
-        let cell: String = chars[start..].iter().collect();
-        cells.push(cell.trim().to_string());
+    let mut places = Vec::new();
+    let mut j = columns.len();
+    for i in (1..=row.len()).rev() {
+        while j > i && best[i][j] == best[i][j - 1] {
+            j -= 1;
+        }
+        j -= 1;
+        places.push(j);
     }
-
-    cells
+    places.reverse();
+    places
 }
 
 /// Detect if the first row is a header
@@ -444,7 +448,7 @@ mod tests {
     use super::*;
 
     fn rows(text: &str) -> Vec<Vec<String>> {
-        detect_tables(text)
+        detect_tables(text, &[])
             .into_iter()
             .flat_map(|t| t.rows)
             .collect()
@@ -453,22 +457,15 @@ mod tests {
     #[test]
     fn rows_whose_gaps_never_line_up_are_no_table() {
         // Different numbers of cells, and no column position in common
-        assert_eq!(
-            detect_tables("ab  cdefghijkl\nabcdefghijkl  mn  op\n").len(),
-            0
-        );
-    }
-
-    #[test]
-    fn an_empty_line_has_no_cells() {
-        assert_eq!(extract_cells("", &[3]), Vec::<String>::new());
+        let text = "ab  cdefgh\nabcdefghijklmnopq  rstu  vw\n";
+        assert_eq!(detect_tables(text, &[]).len(), 0);
     }
 
     #[test]
     fn rows_with_empty_cells_are_split_on_the_columns_they_share() {
         let text =
             "Region    Q2    Q3\nNorth    140   150\nSouth          200\nEast     80    90\n";
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert_eq!(tables.len(), 1, "{tables:?}");
         let all: Vec<_> = tables[0].rows.iter().map(|r| r.join("|")).collect();
         assert!(all.iter().any(|r| r.contains("200")), "{all:?}");
@@ -478,12 +475,12 @@ mod tests {
     #[test]
     fn a_blank_line_between_rows_keeps_the_table_unless_the_next_row_differs() {
         let spaced = "Item    Price\nTea     3\n\nCoffee  4\n";
-        assert_eq!(detect_tables(spaced).len(), 1);
+        assert_eq!(detect_tables(spaced, &[]).len(), 1);
         // The header row is not one of the data rows
         assert_eq!(rows(spaced).len(), 2);
         // After a blank line a row with another number of cells starts anew
         let split = "Item    Price\nTea     3\n\nA    B    C\nD    E    F\n";
-        assert_eq!(detect_tables(split).len(), 2);
+        assert_eq!(detect_tables(split, &[]).len(), 2);
     }
 
     #[test]
@@ -501,28 +498,74 @@ mod tests {
 
     #[test]
     fn a_single_line_or_columns_that_do_not_line_up_are_no_table() {
-        assert!(detect_tables("Tea     3\n").is_empty());
+        assert!(detect_tables("Tea     3\n", &[]).is_empty());
         let config = TableConfig::default();
-        assert!(parse_table_region(&["Tea     3"], &config).is_none());
         // Gaps in different places on every row: no shared column
-        let scattered = ["a   b   c", "abcdefghijkl   m"];
-        assert!(find_column_positions(&scattered, &config).is_none());
+        let scattered = [runs("a   b   c", 0), runs("abcdefghijkl   m", 0)];
         assert!(parse_table_region(&scattered, &config).is_none());
-        assert!(find_column_positions(&["one two three"], &config).is_none());
+        // One column, and no rows at all
+        assert!(parse_table_region(&[runs("one two", 0)], &config).is_none());
+        assert!(parse_table_region(&[], &config).is_none());
     }
 
     #[test]
     fn at_most_twenty_tables_are_kept() {
         let one = "Item    Price\nTea     3\ntext line without gaps\n";
-        assert_eq!(detect_tables(&one.repeat(30)).len(), 20);
+        assert_eq!(detect_tables(&one.repeat(30), &[]).len(), 20);
     }
 
     #[test]
-    fn cells_are_cut_at_the_column_positions() {
-        assert_eq!(extract_cells("ab  cd  ef", &[3, 7]), ["ab", "cd", "ef"]);
-        // A position past the end of the line is skipped, text after the last one is kept
-        assert_eq!(extract_cells("ab  cd", &[3, 40]), ["ab", "cd"]);
-        assert_eq!(extract_cells("ab", &[3]), ["ab"]);
+    fn a_word_is_never_cut_between_two_columns() {
+        // Before, "semi-supervised" and "majority" were split where the
+        // other rows had a gap
+        let text = "Parser              Training          F1\n\
+                    Zhu et al. (2013)   semi-supervised   91.3\n\
+                    Dyer                                  93.3\n\
+                    Luong et al. (2015) [23]  multi-task  93.0\n";
+        let tables = detect_tables(text, &[]);
+        assert_eq!(tables.len(), 1, "{tables:?}");
+        assert_eq!(
+            tables[0].rows,
+            [
+                ["Zhu et al. (2013)", "semi-supervised", "91.3"],
+                ["Dyer", "", "93.3"],
+                ["Luong et al. (2015) [23]", "multi-task", "93.0"],
+            ]
+        );
+        assert!(!tables[0].guessed);
+    }
+
+    #[test]
+    fn a_row_whose_first_cell_is_empty_starts_further_right() {
+        // The text of a line has no margin: the indent says where it starts
+        let text = "plain   ResNet\n18 layers   27.94   27.88\n34 layers   28.54   25.03\n";
+        let tables = detect_tables(text, &[12, 0, 0]);
+        assert_eq!(
+            tables[0].headers.as_deref(),
+            Some(&["", "plain", "ResNet"].map(String::from)[..])
+        );
+    }
+
+    #[test]
+    fn a_table_says_when_the_place_of_a_cell_is_a_guess() {
+        let text = "North   140   150\nSouth   190   200\nA note between columns  7\n";
+        let tables = detect_tables(text, &[0, 0, 30]);
+        assert_eq!(tables[0].rows.len(), 3);
+        assert!(tables[0].guessed);
+    }
+
+    #[test]
+    fn runs_go_to_the_columns_they_stand_nearest_to() {
+        let row = |line| runs(line, 0);
+        let columns = [(0, 4), (10, 14), (20, 24)];
+        let nearest = |line| nearest_columns(&row(line), &columns);
+        assert_eq!(nearest("ab        cd"), [0, 1]);
+        assert_eq!(nearest("          ab        cd"), [1, 2]);
+        // Two runs near one column still take two
+        assert_eq!(nearest("                   a  b"), [1, 2]);
+        assert_eq!(nearest(""), Vec::<usize>::new());
+        // A tab separates words like a space
+        assert_eq!(cell_runs("a\tb \tc"), ["a b", "c"]);
     }
 
     #[test]
@@ -640,7 +683,7 @@ Profit      $5M       $8M
 This is a paragraph of text that follows the table.
 ";
 
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert!(!tables.is_empty(), "Should detect at least one table");
 
         let table = &tables[0];
@@ -660,7 +703,7 @@ Jane          30     LA
 Bob           35     Chicago
 ";
 
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert!(!tables.is_empty());
 
         let table = &tables[0];
@@ -683,7 +726,7 @@ Bob           35     Chicago
     #[test]
     fn blank_lines_between_rows_do_not_end_a_table() {
         let text = "Region   Q3   Q4\n\nNorth   150   175\n\nSouth   200   210\n";
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert_eq!(tables.len(), 1, "{tables:?}");
         assert_eq!(tables[0].rows.len(), 2);
         assert!(tables[0].headers.is_some());
@@ -692,7 +735,7 @@ Bob           35     Chicago
     #[test]
     fn a_row_with_other_cells_after_a_blank_line_starts_a_new_table() {
         let text = "Alpha   1   2\nBeta   3   4\n\nGamma   5\nDelta   6\n";
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert_eq!(tables.len(), 2, "{tables:?}");
         assert_eq!(tables[0].rows[0].len(), 3);
         assert_eq!(tables[1].rows[0].len(), 2);
@@ -701,7 +744,7 @@ Bob           35     Chicago
     #[test]
     fn a_heading_line_is_not_a_table_row() {
         let text = "North   140   150\nSouth   190   200\n\n2.1  Notes on the data\n";
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert_eq!(tables.len(), 1);
         assert!(
             tables[0]
@@ -717,12 +760,12 @@ Bob           35     Chicago
     fn rows_styled_alike_have_no_header() {
         // Colour codes and names: the first row is data like the rest
         let text = "#1a2332   Teal\n#2d8b8b   Seafoam\n#a8dadc   Cream\n";
-        let tables = detect_tables(text);
+        let tables = detect_tables(text, &[]);
         assert_eq!(tables.len(), 1);
         assert!(tables[0].headers.is_none(), "{tables:?}");
         assert_eq!(tables[0].rows.len(), 3);
         // ALL CAPS over Title Case is a header
-        let caps = detect_tables("NAME   ROLE\nAlice   Engineer\nBruno   Designer\n");
+        let caps = detect_tables("NAME   ROLE\nAlice   Engineer\nBruno   Designer\n", &[]);
         assert_eq!(
             caps[0].headers.as_deref(),
             Some(&["NAME", "ROLE"].map(String::from)[..])
