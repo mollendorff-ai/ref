@@ -131,7 +131,8 @@ ref pdf https://example.com/report.pdf 2>/dev/null | jq .
 
 Same JSON structure, plus table detection (columns found from where text sits on the page, header inference, Markdown output) and heading detection (numbered sections, Roman numerals, ALL CAPS, academic and legal formats).
 The title and author come from the PDF's metadata when it has usable ones, else from the text; the title is then the largest text of the first page.
-A raised number reads as an exponent: `10¹⁸`, `d^(-0.5)`.
+A raised number reads as an exponent, `10¹⁸` or `d^(-0.5)`, and a small fraction as `1/√d`.
+Column headings over two lines are joined into one header row: "BLEU" over "EN-DE" and "EN-FR" gives "BLEU EN-DE" and "BLEU EN-FR".
 An alert names the tables in which a row with empty cells does not line up with the others, because its cells may then be in the wrong column.
 Detected tables are in a `tables` array; section text keeps their cells on single-spaced lines.
 
@@ -317,7 +318,7 @@ Whether to forbid other tools entirely is your call; check that ref works for th
 - **Late rendering**: content that appears only after a timer, with no network activity, can be missed; ref waits for the network to go quiet, not for arbitrary scripts.
 - **Web components**: text in open shadow roots is read; closed shadow roots cannot be.
 - **Paywall, login and bot-check detection** are heuristics and can be wrong either way.
-- **PDFs**: text-based PDFs only (no OCR). Tables are found from column alignment, so tables with merged cells, ruled grids without gaps, or text wrapped inside a cell can come out split or missed; the top of a small fraction can read as an exponent.
+- **PDFs**: text-based PDFs only (no OCR). Tables are found from column alignment, so tables with merged cells, ruled grids without gaps, or text wrapped inside a cell can come out split or missed, and columns less than one letter height apart are read as one.
 - **Platforms**: CI tests Linux; macOS and Windows builds are produced but not tested end to end.
 
 ## Install
