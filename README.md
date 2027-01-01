@@ -180,6 +180,7 @@ ref fetch --proxy socks5://127.0.0.1:1080 https://example.com 2>/dev/null | jq .
 
 Exit codes: `0` when everything succeeded, `1` when any URL or file failed, `2` when the command itself failed, `130` when stopped by Ctrl-C or SIGTERM.
 For `ref fetch` and `ref pdf`, a page failed when its `status` is anything but `ok`: a login page, a paywall, a redirect to another host, a bot check and an empty page exit `1` like a dead one, and every page is still printed ([ADR-009](docs/adr/ADR-009-EXIT-CODES.md)).
+The `www.` and the mobile copy of a site (`m.`, `mobile.`) are not another host.
 `ref check-links` counts a redirect to another host as failed; `ref verify-refs` exits `1` only for `dead` references and for those it could not check because the proxy failed, since a paper behind a paywall or a bot check still exists, and a page that did not answer in time may.
 A Chrome that crashes or stops answering counts as the command failing (exit code `2`, no report), never as a failed URL.
 
