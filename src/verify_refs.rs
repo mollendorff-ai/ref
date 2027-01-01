@@ -434,20 +434,22 @@ async fn judge(
 
     let failed = nav.status.filter(|c| *c >= 400);
 
-    // A redirect to another host (www. does not count) is a redirect
-    if failed.is_none() {
+    // Get page content to detect walls and bot checks; a page that cannot be
+    // read has neither
+    let html = page_failure(page.content().await)?.unwrap_or_default();
+    let access = access::detect(&html);
+
+    // A redirect to another host (www. does not count) is a redirect, unless
+    // it ends in a bot check
+    if failed.is_none() && access != Access::BotCheck {
         if let Some(moved_to) = crate::fetch::redirect_target(url, page.current_url().await?) {
             return Ok(VerifyResult::new(Status::Redirect, Some(moved_to)));
         }
     }
 
-    // Get page content to detect walls and bot checks; a page that cannot be
-    // read has neither
-    let html = page_failure(page.content().await)?.unwrap_or_default();
-
     // A bot check often answers 403, and does not mean the reference is gone;
     // any other 4xx or 5xx response means it is dead
-    let (status, notes) = match (access::detect(&html), failed) {
+    let (status, notes) = match (access, failed) {
         (Access::BotCheck, _) => (Status::Blocked, Some("Bot check".to_string())),
         (_, Some(code)) => (Status::Dead, Some(format!("HTTP {code}"))),
         (Access::Paywall, None) => (Status::Paywall, Some("Paywall detected".to_string())),
@@ -650,6 +652,16 @@ pub(crate) mod tests {
             (Status::Ok, Some("kept"))
         );
         assert_eq!((&entry.verified, &refs.meta.last_verified), (&None, &None));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_that_ends_in_a_bot_check_is_a_bot_check() {
+        // Needs Chrome (ADR-004)
+        let base = serve();
+        let (_dir, file) = references_for(&base, &["/cross-host", "/cross-host-check"]);
+        let output = verify_refs_core(&args_for(&file, None)).await.unwrap();
+        let statuses: Vec<_> = output.references.iter().map(|r| r.status).collect();
+        assert_eq!(statuses, [Status::Redirect, Status::Blocked]);
     }
 
     #[tokio::test]

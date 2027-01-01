@@ -8,9 +8,12 @@ All notable changes to Möllendorff Ref.
 
 - `ref verify-refs` leaves an entry as it was when the proxy failed, because that says nothing about the reference; it became `dead` (VERIFY_REFS_PROXY).
   The output counts it in `summary.unchecked`, marks it `"unchecked": true` with the reason in `notes`, and the run still exits `1`.
+- A redirect to another host that ends in a bot check is `blocked`, no longer `redirect`, in `ref fetch` and `ref verify-refs` (ADR-010).
 
 ### Fixed
 
+- More bot checks are `blocked` (MORE_BOT_CHECKS): Akamai's "Access Denied", also when it comes with HTTP 200 and was `ok`, Google's check in any language, and the refusals of Expedia, ResearchGate and ScienceDirect.
+- A page that is all there, with a challenge in a box on top, is `ok`: Seeking Alpha's front page was `blocked`.
 - `--selector` on an element that has text no longer gives `empty` (SELECTOR_EMPTY): a `header`, `nav`, `footer` or `aside`, and short text or code such as `$5`, `42`, `東京` or `ls -la`.
   Short text beside other text in the element was left out without a word, and is now kept.
 - `--selector` on a table row ran its cells together (`Basic42`); it is now a table.

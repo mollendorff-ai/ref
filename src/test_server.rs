@@ -78,6 +78,24 @@ fn socks5_connection(mut client: TcpStream, web: &str) {
     let _ = std::io::copy(&mut from_upstream, &mut to_client);
 }
 
+/// Like a site that moves to another host name: same server, other name
+fn to_other_host(path: &str, headers: &str) -> String {
+    let port = headers
+        .lines()
+        .find_map(|l| l.strip_prefix("host:"))
+        .and_then(|h| h.trim().rsplit(':').next())
+        .unwrap_or("80")
+        .to_string();
+    let to = if path == "/cross-host" {
+        "report"
+    } else {
+        "bot-check"
+    };
+    format!(
+        "HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/{to}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )
+}
+
 fn handle(mut stream: TcpStream) {
     let mut reader = BufReader::new(stream.try_clone().expect("clone"));
     // A request that cannot be read is empty, and gets the 404 page
@@ -99,17 +117,8 @@ fn handle(mut stream: TcpStream) {
         serve_pdf(path, &mut stream);
         return;
     }
-    if path == "/cross-host" {
-        // Like a site that moves to another host name: same server, other name
-        let port = headers
-            .lines()
-            .find_map(|l| l.strip_prefix("host:"))
-            .and_then(|h| h.trim().rsplit(':').next())
-            .unwrap_or("80")
-            .to_string();
-        let head = format!(
-            "HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/report\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        );
+    if path == "/cross-host" || path == "/cross-host-check" {
+        let head = to_other_host(path, &headers);
         let _ = stream.write_all(head.as_bytes());
         return;
     }

@@ -71,7 +71,7 @@ upcoming:
       - "Retest on 1.14.0 (relayed, not repeated here; docs/research/2026-12-20-review-retest.md): behind an HTTP proxy with credentials in the proxy variables, exit 1, status dead, alert PROXY_FAILED: net::ERR_TUNNEL_CONNECTION_FAILED (proxy from the environment); the label depends on how the proxy refuses (a 407 test proxy gave NETWORK_ERROR: net::ERR_INVALID_AUTH_CREDENTIALS), so the honest alert must catch both"
       - "Suggested alert: PROXY_FAILED: proxy from the environment requires authentication, which ref does not support yet; unset the proxy variables or use an unauthenticated proxy. Workaround meanwhile: a local forwarding proxy that adds the credentials, with REF_PROXY pointed at it (README could say so)"
       - "Then credentials, kept out of Chrome's command line: ref answers Chrome's proxy challenge itself (CDP Fetch.authRequired), for --proxy, REF_PROXY and the environment's proxy; the PDF downloads send them too; an ADR amends ADR-007 decision 2"
-  # Left over from BOT_CHECK (ADR-010): checks in other languages without a known element (Google's), and DuckDuckGo's "Unexpected error" page, are not recognised.
+  # Left over from BOT_CHECK (ADR-010): checks in other languages without a known element, and DuckDuckGo's "Unexpected error" page, are not recognised.
   - summary: "PDF tables that are not garbled, or a warning when they may be"
     goal: "PDF_TABLES"
     deliverables:
@@ -81,7 +81,7 @@ upcoming:
       - "Left: pictures with upright words in columns (arXiv 1810.04805, Figures 1 to 3) and formulas (arXiv 1412.6980) still come out as tables, and so do labels in plots (arXiv 1207.7214)"
       - "Left: an exponent inside a small fraction is not marked (arXiv 2001.08361: L^(1/α) under a bar reads L1/α)"
       - "Left: rows of two headings each naming a column (T5, arXiv 1910.10683: 'CoLA' over 'Matthew's') stay two rows"
-  # From the Ref channel's review of 2026-12-30 (on 0a729f0, library code run on made-up pages, no Chrome). Its wrong amounts, its slow pages, SELECTOR_EMPTY and HIDDEN_CHECKS were reproduced and fixed on 2027-01-01; MORE_BOT_CHECKS below is as relayed, not reproduced yet.
+  # From the Ref channel's review of 2026-12-30 (on 0a729f0, library code run on made-up pages, no Chrome). Its wrong amounts, its slow pages, SELECTOR_EMPTY and HIDDEN_CHECKS were reproduced and fixed on 2027-01-01, and MORE_BOT_CHECKS was worked from captured pages.
   - summary: "Short text on a whole page"
     goal: "SHORT_TEXT"
     deliverables:
@@ -89,8 +89,9 @@ upcoming:
   - summary: "Bot checks that ref does not know"
     goal: "MORE_BOT_CHECKS"
     deliverables:
-      - "Amazon, Imperva (Incapsula), Akamai and 'Checking your browser' pages served with HTTP 200 would be ok; capture real pages before adding any wording"
-      - "No ADR says which wins when a redirect to another host ends in a bot check: fetch says redirect, verify-refs says blocked"
+      - "Done on 2027-01-01 from captured pages, see ADR-010: Akamai, Google in any language, Expedia, ResearchGate, ScienceDirect; a challenge over a page that is there; a redirect that ends in a check"
+      - "Left: Amazon and Imperva showed no check, and no page said 'Checking your browser'; capture one before adding any wording"
+      - "Left, captured but dead by their 4xx code, with no general sign in the page: ImmobilienScout24 (German), Indeed, Macy's, Hyatt, and Realtor.com (Kasada, whose script ordinary pages have too)"
   - summary: "Amounts that refresh-data still reads wrongly"
     goal: "AMOUNTS"
     deliverables:
