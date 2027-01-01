@@ -121,6 +121,7 @@ ref fetch --selector "#pricing-table" https://example.com 2>/dev/null | jq .
 ```
 
 A selector that matches a heading alone returns that heading, as a section with empty `content`.
+One that matches navigation, a header, a footer or an aside returns its text, and short text such as `$5` is kept.
 
 ### PDF extraction
 

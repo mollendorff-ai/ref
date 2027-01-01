@@ -418,7 +418,7 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
     let mut selected = None;
     let content_html = if let Some(sel_str) = options.selector.as_deref() {
         let matched =
-            Selector::parse(sel_str).map(|sel| doc.select(&sel).next().map(|el| el.html()));
+            Selector::parse(sel_str).map(|sel| doc.select(&sel).next().map(content::selected_html));
         if let Ok(Some(html)) = matched {
             selected = Some(sel_str);
             html
@@ -458,7 +458,7 @@ pub(crate) fn parse_page(html: &str, url: &str, options: &FetchOptions) -> Page 
     }
 
     // Extract code blocks
-    let (code, code_truncated) = extract_code_blocks(&content_doc);
+    let (code, code_truncated) = extract_code_blocks(&content_doc, selected.is_some());
     truncated |= code_truncated;
     if truncated {
         alerts.push(truncation_alert(options));
@@ -1214,6 +1214,52 @@ mod tests {
             "Should extract targeted element content, got: {:?}",
             page.sections
         );
+    }
+
+    #[test]
+    fn a_selected_element_that_has_text_is_not_empty() {
+        let select = |sel: &str, body: &str| {
+            let options = FetchOptions {
+                selector: Some(sel.to_string()),
+                ..FetchOptions::default()
+            };
+            let page = format!("<html><body>{body}</body></html>");
+            parse_page(&page, "https://a.example/", &options)
+        };
+        for (sel, body, content) in [
+            ("header", "<header><p>Site name</p></header>", "Site name"),
+            ("nav", "<nav><a href='/a'>Home</a></nav>", "Home"),
+            ("footer", "<footer>Contact us</footer>", "Contact us"),
+            ("aside", "<aside><p>A side note</p></aside>", "A side note"),
+            ("#menu", "<div id='menu'><nav>Home</nav></div>", "Home"),
+            ("span", "<span>$5</span>", "$5"),
+            ("td", "<table><tr><td>42</td></tr></table>", "42"),
+            ("p", "<p>東京</p>", "東京"),
+            // Short text beside other text is not left out either
+            (
+                "div",
+                "<div><p>$5</p><p>per month</p></div>",
+                "$5\n\nper month",
+            ),
+            // Part of a table keeps its cells apart
+            (
+                "tr",
+                "<table><tr><td>Basic</td><td>42</td></tr></table>",
+                "| Basic | 42 |\n| --- | --- |",
+            ),
+        ] {
+            let page = select(sel, body);
+            assert_eq!(page.status, PageStatus::Ok, "{body}");
+            assert_eq!(page.sections[0].content, content, "{body}");
+        }
+        let heading = select("h2", "<h2>序</h2>");
+        assert_eq!(heading.sections[0].heading, "序");
+        let code = select("pre", "<pre>ls -la</pre>");
+        assert_eq!(code.status, PageStatus::Ok);
+        assert_eq!(code.code[0].source, "ls -la");
+        // One with no text still is
+        let nothing = select("nav", "<nav><img src='a.png'></nav>");
+        assert_eq!(nothing.status, PageStatus::Empty);
     }
 
     #[test]

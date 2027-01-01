@@ -118,8 +118,10 @@ const NEGATIONS: [&str; 8] = [
 #[must_use]
 pub fn detect(html: &str) -> Access {
     let doc = Html::parse_document(html);
-    let text = visible_text(&doc).to_lowercase();
-    let short = text.chars().count() < SHORT_PAGE_CHARS;
+    // Text that waits behind a tab counts for the length of a page, but only
+    // wording that is shown can be a wall
+    let short = page_text(&doc, has_no_display).chars().count() < SHORT_PAGE_CHARS;
+    let text = page_text(&doc, |el| has_no_display(el) || is_invisible(el)).to_lowercase();
 
     // First: a check stands in front of whatever else the page has
     if doc.select(&CHALLENGE).next().is_some()
@@ -200,15 +202,30 @@ fn has_marker(doc: &Html, markers: &[&str]) -> bool {
         });
         // A wall that is in the page but hidden (not shown to readers) does not count
         marked
-            && !std::iter::once(node)
-                .chain(node.ancestors())
-                .any(|n| n.value().as_element().is_some_and(is_hidden))
+            && !std::iter::once(node).chain(node.ancestors()).any(|n| {
+                n.value()
+                    .as_element()
+                    .is_some_and(|el| is_hidden(el) || has_no_display(el))
+            })
     })
 }
 
-/// Hidden through the `hidden` attribute, `aria-hidden="true"` or an inline
-/// `display: none` / `visibility: hidden` style
+/// Hidden from the eye ([`is_invisible`]) or from screen readers
 fn is_hidden(el: &scraper::node::Element) -> bool {
+    is_invisible(el) || el.attr("aria-hidden") == Some("true")
+}
+
+/// Elements whose content a browser never shows
+fn has_no_display(el: &scraper::node::Element) -> bool {
+    matches!(
+        el.name(),
+        "head" | "script" | "style" | "noscript" | "template"
+    )
+}
+
+/// Hidden through the `hidden` attribute or an inline `display: none` /
+/// `visibility: hidden` style
+fn is_invisible(el: &scraper::node::Element) -> bool {
     let style: String = el
         .attr("style")
         .unwrap_or("")
@@ -217,7 +234,6 @@ fn is_hidden(el: &scraper::node::Element) -> bool {
         .collect::<String>()
         .to_ascii_lowercase();
     el.attr("hidden").is_some()
-        || el.attr("aria-hidden") == Some("true")
         || style.contains("display:none")
         || style.contains("visibility:hidden")
 }
@@ -237,23 +253,18 @@ fn contains_any(text: &str, phrases: &[&str]) -> bool {
     phrases.iter().any(|p| text.contains(p))
 }
 
-/// Text a reader would see: everything outside `head`, scripts and styles,
-/// with whitespace collapsed.
-fn visible_text(doc: &Html) -> String {
+/// The text of a page outside the elements that `skip` names, with whitespace
+/// collapsed.
+fn page_text(doc: &Html, skip: fn(&scraper::node::Element) -> bool) -> String {
     let mut words: Vec<&str> = Vec::new();
     for node in doc.tree.nodes() {
         let Node::Text(text) = node.value() else {
             continue;
         };
-        let hidden = node.ancestors().any(|a| {
-            a.value().as_element().is_some_and(|e| {
-                matches!(
-                    e.name(),
-                    "head" | "script" | "style" | "noscript" | "template"
-                )
-            })
-        });
-        if !hidden {
+        let skipped = node
+            .ancestors()
+            .any(|a| a.value().as_element().is_some_and(skip));
+        if !skipped {
             words.extend(text.split_whitespace());
         }
     }
@@ -451,6 +462,35 @@ mod tests {
             let html = format!("<html><body><h1>Contact</h1>{ordinary}</body></html>");
             assert_eq!(detect(&html), Access::Open, "{ordinary}");
         }
+    }
+
+    #[test]
+    fn a_check_that_is_not_shown_is_not_a_bot_check() {
+        for unseen in [
+            "<div style='display:none'><p>Please verify you are human.</p></div>",
+            "<p hidden>Please verify you are human.</p>",
+            "<style id='px-captcha'>p{}</style>",
+            "<script id='px-captcha'>var x;</script>",
+            "<template><div id='px-captcha'></div></template>",
+        ] {
+            let html = format!("<html><body><h1>Contact</h1>{unseen}</body></html>");
+            assert_eq!(detect(&html), Access::Open, "{unseen}");
+        }
+        // Hidden from screen readers only, the wording is still on the screen
+        let shown = "<p aria-hidden='true'>Please verify you are human.</p>";
+        assert_eq!(detect(shown), Access::BotCheck);
+    }
+
+    #[test]
+    fn hidden_wording_is_not_a_wall() {
+        for unseen in ["Subscribe to continue", "Please sign in"] {
+            let html = format!("<p>Our hours</p><p style='display:none'>{unseen}</p>");
+            assert_eq!(detect(&html), Access::Open, "{unseen}");
+        }
+        // Hidden text still tells a long page from a short one
+        let text = "Text behind a tab. ".repeat(100);
+        let tabs = format!("<p>Please sign in to comment</p><div hidden>{text}</div>");
+        assert_eq!(detect(&tabs), Access::Open);
     }
 
     #[test]

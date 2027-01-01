@@ -11,6 +11,10 @@ All notable changes to Möllendorff Ref.
 
 ### Fixed
 
+- `--selector` on an element that has text no longer gives `empty` (SELECTOR_EMPTY): a `header`, `nav`, `footer` or `aside`, and short text or code such as `$5`, `42`, `東京` or `ls -la`.
+  Short text beside other text in the element was left out without a word, and is now kept.
+- `--selector` on a table row ran its cells together (`Basic42`); it is now a table.
+- Wording or an element of a bot check, a paywall or a login that the page does not show (`hidden`, `display:none`, inside a `template`, or the name of a script or style) no longer makes the page `blocked`, `paywall` or `login` (HIDDEN_CHECKS).
 - `ref refresh-data` gave wrong amounts without a word:
   - thousands set apart by spaces, as in French, lost all but the last three digits: `1 234 567 €` was 567 €, `1 200 %` was 200 %;
   - a year before an amount took its sign: `In 2025 $3 million` was 2025 $;

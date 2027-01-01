@@ -44,7 +44,7 @@ A page is `blocked` when it has one of:
 
 - a challenge known by where it loads from: Cloudflare's interstitial script (`/challenge-platform/…/orchestrate/`) or anything from DataDome's challenge host (`captcha-delivery.com`);
 - a challenge element that is not hidden: PerimeterX's `px-captcha`, DuckDuckGo's `anomaly-modal`;
-- the wording of a check, on a page with little other text (the same 1,500 characters as for walls).
+- the wording of a check, on a page with little other text (the same 1,500 characters as for walls); wording that the page hides does not count (added 2027-01-01).
 
 A reCAPTCHA, hCaptcha or Turnstile box is no sign, because ordinary forms have them; nor is the background script that Cloudflare and DataDome add to ordinary pages.
 An article that quotes the wording is `ok`.
