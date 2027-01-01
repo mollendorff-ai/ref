@@ -7,8 +7,10 @@ use chromiumoxide::cdp::browser_protocol::network::{
 };
 use chromiumoxide::cdp::browser_protocol::page::EventLifecycleEvent;
 use chromiumoxide::cdp::browser_protocol::target::GetTargetsParams;
+use chromiumoxide::error::CdpError;
 use chromiumoxide::Page;
 use futures::{FutureExt, StreamExt};
+use std::future::ready;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -118,11 +120,27 @@ impl BrowserPage {
             .context("Failed to subscribe to network responses")?;
 
         // Start navigation with overall timeout
-        let nav_result =
-            tokio::time::timeout(Duration::from_millis(timeout_ms), self.page.goto(url)).await;
+        let mut documents = Vec::new();
+        let arrival = async {
+            match self.page.goto(url).await {
+                // chromiumoxide gives up after 30 seconds, whatever the limit
+                // here; Chrome still waits, so wait on for the document
+                Err(CdpError::Timeout) => {
+                    let document = |e: Arc<EventResponseReceived>| ready(DocumentResponse::of(&e));
+                    let mut late = responses.by_ref().filter_map(document);
+                    documents.extend(late.next().await);
+                    // The idle that counts is the new page's, not that of the
+                    // empty tab before it
+                    while let Some(Some(_)) = lifecycle.next().now_or_never() {}
+                    Ok(())
+                }
+                other => other.map(|_| ()),
+            }
+        };
+        let nav_result = tokio::time::timeout(Duration::from_millis(timeout_ms), arrival).await;
 
         let error = match nav_result {
-            Ok(Ok(_)) => None,
+            Ok(Ok(())) => None,
             Ok(Err(e)) => Some(describe_error(
                 &e.to_string(),
                 self.chrome.proxy.as_deref(),
@@ -154,15 +172,8 @@ impl BrowserPage {
             .chrome
             .ask(reads, "reading the main frame", self.page.mainframe());
         let main_frame = page_failure(frame.await)?.ok().flatten();
-        let mut documents = Vec::new();
         while let Some(Some(event)) = responses.next().now_or_never() {
-            if event.r#type == ResourceType::Document {
-                documents.push(DocumentResponse {
-                    frame: event.frame_id.as_ref().map(|f| f.inner().clone()),
-                    status: event.response.status,
-                    mime: event.response.mime_type.clone(),
-                });
-            }
+            documents.extend(DocumentResponse::of(&event));
         }
         let main_frame = main_frame.as_ref().map(|f| f.inner().as_str());
         let main = main_document(&documents, main_frame);
@@ -212,7 +223,7 @@ impl BrowserPage {
         // networkIdle: no network connections for 500 ms. Every end is fine:
         // idle (ideal), the events ending, or the limit (sites with analytics,
         // websockets or polling may never be idle)
-        let idle = lifecycle.any(|event| std::future::ready(event.name == "networkIdle"));
+        let idle = lifecycle.any(|event| ready(event.name == "networkIdle"));
         let _ = tokio::time::timeout(Duration::from_millis(NETWORK_IDLE_TIMEOUT_MS), idle).await;
     }
 
@@ -283,6 +294,17 @@ struct DocumentResponse {
     frame: Option<String>,
     status: i64,
     mime: String,
+}
+
+impl DocumentResponse {
+    /// The response in `event`, when it is a document's
+    fn of(event: &EventResponseReceived) -> Option<Self> {
+        (event.r#type == ResourceType::Document).then(|| Self {
+            frame: event.frame_id.as_ref().map(|f| f.inner().clone()),
+            status: event.response.status,
+            mime: event.response.mime_type.clone(),
+        })
+    }
 }
 
 /// The main frame's document response, or the first one seen
@@ -410,6 +432,31 @@ mod tests {
         // The site was slow, not Chrome
         assert!(pool.is_alive().await);
         drop((page, listener));
+        pool.stop().await;
+    }
+
+    #[tokio::test]
+    async fn a_page_slower_than_the_librarys_limit_is_still_read() {
+        // Needs Chrome (ADR-004). Before, every page was dead after 30 seconds,
+        // whatever --timeout said.
+        use wiremock::{matchers::any, Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        let late = ResponseTemplate::new(200)
+            .set_body_raw("<title>Late</title><p>It came at last.</p>", "text/html")
+            .set_delay(Duration::from_millis(31_500));
+        Mock::given(any()).respond_with(late).mount(&server).await;
+        let pool = crate::browser::BrowserPool::new(1, crate::browser::tests::FRESH)
+            .await
+            .unwrap();
+        let page = pool.new_page().await.unwrap();
+        let result = page.goto(&server.uri(), 60_000).await.unwrap();
+        assert_eq!(result.error, None);
+        assert_eq!(
+            (result.status, result.title.as_deref()),
+            (Some(200), Some("Late"))
+        );
+        assert!(page.content().await.unwrap().contains("It came at last."));
+        drop(page);
         pool.stop().await;
     }
 
