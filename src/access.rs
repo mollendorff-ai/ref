@@ -35,8 +35,10 @@ pub const BOT_CHECK_ALERT: &str = "Bot check: the site showed a test for humans,
 /// Wording of the checks themselves, on a page with little else.
 /// The first three and "blocked by network security" are Google's,
 /// `DuckDuckGo`'s, Cloudflare's and Reddit's, as served on 2026-12-28;
-/// `PerimeterX` says "confirm you are a human".
-const BOT_CHECK_PHRASES: [&str; 9] = [
+/// `PerimeterX` says "confirm you are a human". The last three are Expedia's,
+/// `ResearchGate`'s and `ScienceDirect`'s (which has Cloudflare's refusal
+/// behind it, in a hidden box), as served on 2027-01-01.
+const BOT_CHECK_PHRASES: [&str; 12] = [
     "unusual traffic from your computer network",
     "confirm this search was made by a human",
     "verifies you are not a bot",
@@ -46,14 +48,28 @@ const BOT_CHECK_PHRASES: [&str; 9] = [
     "verify you are a human",
     "verify you are human",
     "verify you are not a bot",
+    "can't tell if you're a human or a bot",
+    "detected unusual activity from your network",
+    "there was a problem providing the content you requested",
 ];
 
+/// Akamai's refusal, in lower case: what it says, then its reference number,
+/// which holds the time. Apache's "You don't have permission to access" has no
+/// such number, and Akamai's other errors do not say it.
+static AKAMAI_REFUSAL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"you don't have permission to access .{0,500}reference #?[0-9a-f]+\.[0-9a-f]+\.\d{10}\.[0-9a-f]+",
+    )
+    .expect("constant regex")
+});
+
 /// Class or id names of the challenges `PerimeterX` and `DuckDuckGo` put in the
-/// page (matched as whole name parts)
+/// page (matched as whole name parts). They count on a page with little else:
+/// Seeking Alpha puts one in a box over a page that is all there.
 const BOT_CHECK_MARKERS: [&str; 2] = ["px-captcha", "anomaly-modal"];
 
-/// Challenges known by the address they load from: Cloudflare's interstitial
-/// and `DataDome`'s.
+/// Challenges known by the address they load from, Cloudflare's interstitial
+/// and `DataDome`'s, and the form of Google's, the same in every language.
 ///
 /// Cloudflare adds `/challenge-platform/scripts/` to ordinary pages, and only
 /// its interstitial loads `/orchestrate/`; `DataDome`'s script on ordinary pages
@@ -62,7 +78,8 @@ const BOT_CHECK_MARKERS: [&str; 2] = ["px-captcha", "anomaly-modal"];
 static CHALLENGE: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse(
         "script[src*='/cdn-cgi/challenge-platform/'][src*='/orchestrate/'], \
-         script[src*='captcha-delivery.com/'], iframe[src*='captcha-delivery.com/']",
+         script[src*='captcha-delivery.com/'], iframe[src*='captcha-delivery.com/'], \
+         form#captcha-form[action='index']",
     )
     .expect("constant selector")
 });
@@ -124,9 +141,10 @@ pub fn detect(html: &str) -> Access {
     let text = page_text(&doc, |el| has_no_display(el) || is_invisible(el)).to_lowercase();
 
     // First: a check stands in front of whatever else the page has
+    let little_shown = text.chars().count() < SHORT_PAGE_CHARS;
     if doc.select(&CHALLENGE).next().is_some()
-        || has_marker(&doc, &BOT_CHECK_MARKERS)
-        || (short && contains_any(&text, &BOT_CHECK_PHRASES))
+        || (little_shown && has_marker(&doc, &BOT_CHECK_MARKERS))
+        || (short && (contains_any(&text, &BOT_CHECK_PHRASES) || AKAMAI_REFUSAL.is_match(&text)))
     {
         return Access::BotCheck;
     }
@@ -433,14 +451,66 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_is_a_bot_check() {
+        // As served on 2027-01-01 by Lowe's (with HTTP 200) and Delta (both
+        // Akamai), Expedia, ResearchGate and ScienceDirect
+        for refusal in [
+            "<h1>Access Denied</h1>You don't have permission to access \"http://www.lowes.com/\" on \
+             this server.<p>Reference #18.4ba4c017.1798804706.24d963ac</p>\
+             <p>https://errors.edgesuite.net/18.4ba4c017.1798804706.24d963ac</p>",
+            "<h1>Access Denied</h1>You don't have permission to access this server.\
+             <p>Reference 0.d172117.1798804708.6df21dcc</p>",
+            "<h2>Show us your human side...</h2><p>We can't tell if you're a human or a bot.</p>",
+            "<p>We've detected unusual activity from your network.</p><p>Access to this page is \
+             temporarily restricted.</p>",
+            "<h1>There was a problem providing the content you requested</h1>\
+             <div style='display:none'>::CLOUDFLARE_ERROR_1000S_BOX::</div>",
+        ] {
+            let html = format!("<html><body>{refusal}</body></html>");
+            assert_eq!(detect(&html), Access::BotCheck, "{refusal}");
+            assert_eq!(detect(&long_article(refusal)), Access::Open, "{refusal}");
+        }
+        for other in [
+            // Apache's refusal of a private folder is not about robots
+            "<h1>Forbidden</h1><p>You don't have permission to access this resource.</p>",
+            // Akamai's page when the site behind it fails
+            "<p>An error occurred while processing your request.</p>\
+             <p>Reference #97.4ba4c017.1798804706.24d963ac</p>",
+        ] {
+            assert_eq!(detect(other), Access::Open, "{other}");
+        }
+    }
+
+    #[test]
+    fn a_challenge_over_a_page_that_is_there_does_not_hide_it() {
+        // Seeking Alpha on 2027-01-01: its whole front page, and a box on top
+        for challenge in [
+            "<div id='px-captcha' style='display: block'></div>",
+            "<div class='anomaly-modal__title'>Bots use DuckDuckGo too</div>",
+        ] {
+            let bare = format!("<html><body>{challenge}</body></html>");
+            assert_eq!(detect(&bare), Access::BotCheck, "{challenge}");
+            assert_eq!(
+                detect(&long_article(challenge)),
+                Access::Open,
+                "{challenge}"
+            );
+            // Text that the page hides is not there
+            let text = "Text behind the check. ".repeat(100);
+            let hidden = format!("{challenge}<div style='display:none'>{text}</div>");
+            assert_eq!(detect(&hidden), Access::BotCheck, "{challenge}");
+        }
+    }
+
+    #[test]
     fn a_challenge_is_a_bot_check_whatever_the_text() {
         for challenge in [
             "<script src='/cdn-cgi/challenge-platform/h/g/orchestrate/chl_page/v1?ray=a7'></script>",
             // DataDome's page before and after its script adds the frame
             "<script src='https://ct.captcha-delivery.com/c.js'></script>",
             "<iframe src='https://geo.captcha-delivery.com/captcha/?initialCid=AH'></iframe>",
-            "<div class='px-captcha-container'></div>",
-            "<div class='anomaly-modal__title'>Bots use DuckDuckGo too</div>",
+            // Google's, in every language
+            "<form id='captcha-form' action='index' method='post'></form>",
         ] {
             let bare = format!("<html><body>{challenge}</body></html>");
             assert_eq!(detect(&bare), Access::BotCheck, "{challenge}");

@@ -315,19 +315,23 @@ async fn fetch_page(pool: &BrowserPool, url: &str, options: &FetchOptions) -> Re
         return Ok(pdf);
     }
 
-    // Check for redirect
-    if let Some(moved_to) = redirect_target(url, page.current_url().await?) {
-        return Ok(Page {
-            status: PageStatus::Redirect,
-            http: nav.status,
-            title: nav.title,
-            alerts: vec![format!("Redirected to: {moved_to}")],
-            ..error_page(url, "")
-        });
-    }
-
+    let moved_to = redirect_target(url, page.current_url().await?);
     let html = page.content().await?;
     let mut parsed = parse_page(&html, url, options);
+    // A redirect that ends in a bot check is a bot check (ADR-010)
+    if let Some(moved_to) = moved_to {
+        let alert = format!("Redirected to: {moved_to}");
+        if parsed.status != PageStatus::Blocked {
+            return Ok(Page {
+                status: PageStatus::Redirect,
+                http: nav.status,
+                title: nav.title,
+                alerts: vec![alert],
+                ..error_page(url, "")
+            });
+        }
+        parsed.alerts.push(alert);
+    }
     apply_http_status(&mut parsed, nav.status);
     if parsed.status == PageStatus::Dead && nav.status == Some(403) && options.user_agent.is_none()
     {
@@ -641,6 +645,21 @@ mod tests {
             page["alerts"]
                 .to_string()
                 .contains("Redirected to: http://localhost:"),
+            "{page}"
+        );
+        assert_eq!(code, ExitCode::from(1));
+    }
+
+    #[tokio::test]
+    async fn a_redirect_that_ends_in_a_bot_check_is_a_bot_check() {
+        // Needs Chrome (ADR-004)
+        let base = serve();
+        let (code, page) = fetch(&[&format!("{base}/cross-host-check")]).await;
+        assert_eq!(page["status"], "blocked", "{page}");
+        let alerts = page["alerts"].to_string();
+        assert!(alerts.contains("Bot check"), "{page}");
+        assert!(
+            alerts.contains("Redirected to: http://localhost:"),
             "{page}"
         );
         assert_eq!(code, ExitCode::from(1));
