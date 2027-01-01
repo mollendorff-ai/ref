@@ -102,7 +102,13 @@ pub(super) const MAX_CODE_BLOCKS: usize = 20;
 /// Maximum characters per code block
 pub(super) const MAX_CODE_CHARS: usize = 5000;
 
-pub(super) fn extract_code_blocks(doc: &Html) -> (Vec<CodeBlock>, bool) {
+/// Bytes a code block needs to be worth listing on a page
+const MIN_CODE_LEN: usize = 10;
+
+/// The code blocks of a page, or of an element the caller asked for
+/// (`selected`), where short ones count too
+pub(super) fn extract_code_blocks(doc: &Html, selected: bool) -> (Vec<CodeBlock>, bool) {
+    let least = if selected { 1 } else { MIN_CODE_LEN };
     let mut blocks = Vec::new();
     let mut truncated = false;
     let mut seen_sources = HashSet::new();
@@ -111,7 +117,7 @@ pub(super) fn extract_code_blocks(doc: &Html) -> (Vec<CodeBlock>, bool) {
     for selector_str in ["pre code", "pre"] {
         for el in doc.select(&selector(selector_str)) {
             let source: String = el.text().collect::<String>().trim().to_string();
-            if source.is_empty() || source.len() < 10 {
+            if source.len() < least {
                 continue;
             }
 
@@ -303,7 +309,7 @@ mod tests {
         let html =
             r#"<pre><code class="language-rust">fn main() { println!("hello"); }</code></pre>"#;
         let doc = Html::parse_document(html);
-        let (blocks, truncated) = extract_code_blocks(&doc);
+        let (blocks, truncated) = extract_code_blocks(&doc, false);
         assert!(!truncated);
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0].lang, Some("rust".to_string()));

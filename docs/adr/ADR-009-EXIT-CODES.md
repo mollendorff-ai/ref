@@ -39,6 +39,7 @@ A PDF with no extractable text, a scan for example, is `empty` too; it was `dead
 ### 3. An element asked for by selector is content, a heading included
 
 When the element a selector matched holds headings and nothing else, the headings are returned as sections with empty content.
+Short text, and page chrome when the element holds nothing else, are content too (added 2027-01-01).
 When it holds nothing readable, the page is `empty` and the alert names the selector.
 Without a selector, a heading alone is still not content.
 

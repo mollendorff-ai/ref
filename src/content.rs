@@ -76,18 +76,40 @@ pub fn extract_sections(doc: &Html, max_chars: usize, max_sections: usize, raw: 
     builder.extract(doc)
 }
 
-/// [`extract_sections`] for an element the caller asked for by selector: when
-/// it holds headings and nothing else, those headings are its content.
+/// [`extract_sections`] for an element the caller asked for by selector.
+///
+/// Its text is kept however short it is; when it holds headings and nothing
+/// else, those headings are its content, and when it holds page chrome and
+/// nothing else (a `nav`, a `footer`), so is that.
 #[must_use]
 pub fn extract_selected(doc: &Html, max_chars: usize, max_sections: usize, raw: bool) -> Extracted {
-    let builder = Builder {
-        max_chars,
-        max_sections,
-        raw,
-        headings_alone: true,
-        ..Builder::default()
+    let extract = |raw| {
+        let builder = Builder {
+            max_chars,
+            max_sections,
+            raw,
+            selected: true,
+            ..Builder::default()
+        };
+        builder.extract(doc)
     };
-    builder.extract(doc)
+    let found = extract(raw);
+    if found.sections.is_empty() {
+        return extract(true);
+    }
+    found
+}
+
+/// The HTML of an element the caller asked for by selector, as a document of
+/// its own. Rows are put back in a table: outside one, a parser drops their
+/// tags and runs the cells together.
+#[must_use]
+pub fn selected_html(el: ElementRef<'_>) -> String {
+    let html = el.html();
+    if matches!(el.value().name(), "tr" | "thead" | "tbody" | "tfoot") {
+        return format!("<table>{html}</table>");
+    }
+    html
 }
 
 #[derive(Default)]
@@ -98,8 +120,9 @@ struct Builder {
     max_sections: usize,
     raw: bool,
     truncated: bool,
-    /// Keep headings with nothing under them when there is nothing else
-    headings_alone: bool,
+    /// The caller asked for this element: keep short text, and headings with
+    /// nothing under them when there is nothing else
+    selected: bool,
     /// Headings with nothing under them
     bare: Vec<Section>,
 }
@@ -180,8 +203,15 @@ impl Builder {
         self.push_block(&text);
     }
 
+    /// Text of fewer than `least` characters is left out of a page, and kept
+    /// in an element the caller asked for
+    fn too_short(&self, text: &str, least: usize) -> bool {
+        let least = if self.selected { 1 } else { least };
+        text.chars().count() < least
+    }
+
     fn start_section(&mut self, level: u8, heading: &str) {
-        if heading.chars().count() < 2 {
+        if self.too_short(heading, 2) {
             return;
         }
         self.close_section();
@@ -194,7 +224,7 @@ impl Builder {
     }
 
     fn push_block(&mut self, text: &str) {
-        if text.chars().count() < 3 {
+        if self.too_short(text, 3) {
             return;
         }
         let max = self.max_chars;
@@ -233,7 +263,7 @@ impl Builder {
 
     fn finish(mut self) -> Extracted {
         self.close_section();
-        if self.headings_alone && self.sections.is_empty() {
+        if self.selected && self.sections.is_empty() {
             self.sections = std::mem::take(&mut self.bare);
         }
         if self.max_sections > 0 && self.sections.len() > self.max_sections {

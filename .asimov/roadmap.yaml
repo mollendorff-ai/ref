@@ -81,15 +81,11 @@ upcoming:
       - "Left: pictures with upright words in columns (arXiv 1810.04805, Figures 1 to 3) and formulas (arXiv 1412.6980) still come out as tables, and so do labels in plots (arXiv 1207.7214)"
       - "Left: an exponent inside a small fraction is not marked (arXiv 2001.08361: L^(1/α) under a bar reads L1/α)"
       - "Left: rows of two headings each naming a column (T5, arXiv 1910.10683: 'CoLA' over 'Matthew's') stay two rows"
-  # From the Ref channel's review of 2026-12-30 (on 0a729f0, library code run on made-up pages, no Chrome). Its wrong amounts and its slow pages were reproduced and fixed on 2027-01-01; the items below are as relayed, not reproduced yet.
-  - summary: "An element that has text is not an empty page"
-    goal: "SELECTOR_EMPTY"
+  # From the Ref channel's review of 2026-12-30 (on 0a729f0, library code run on made-up pages, no Chrome). Its wrong amounts, its slow pages, SELECTOR_EMPTY and HIDDEN_CHECKS were reproduced and fixed on 2027-01-01; MORE_BOT_CHECKS below is as relayed, not reproduced yet.
+  - summary: "Short text on a whole page"
+    goal: "SHORT_TEXT"
     deliverables:
-      - "--selector on a header, nav, footer or aside, or on <span>$5</span>, <td>42</td>, <p>東京</p> or <pre>ls -la</pre>, gives no sections, so the status is empty and the exit code 1"
-  - summary: "Hidden bot-check words do not make a page blocked"
-    goal: "HIDDEN_CHECKS"
-    deliverables:
-      - "Bot-check wording inside display:none or hidden on a short page, and px-captcha as the id of a style or script, or inside a template, read as a bot check; ADR-010 says hidden ones do not count. No real site was seen doing it"
+      - "Found 2027-01-01 while fixing SELECTOR_EMPTY: without --selector, a block of one or two characters is left out without a word, so <h3>Basic</h3><p>$5</p><p>per month</p> gives 'per month'; the limit also drops stray marks and counters, so compare real pages before changing it"
   - summary: "Bot checks that ref does not know"
     goal: "MORE_BOT_CHECKS"
     deliverables:
