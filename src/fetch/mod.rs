@@ -336,14 +336,19 @@ async fn fetch_page(pool: &BrowserPool, url: &str, options: &FetchOptions) -> Re
     Ok(parsed)
 }
 
-/// Where `url` ended up, when that is another host (`www.` does not count);
-/// `None` for the same host, or when either address has no host
+/// Where `url` ended up, when that is another host; `None` for the same host,
+/// or when either address has no host. The `www.` and the mobile copy of a site
+/// (`en.m.wikipedia.org`) are the site.
 pub(crate) fn redirect_target(url: &str, final_url: Option<String>) -> Option<String> {
     let final_url = final_url?;
     let host = |address: &str| {
         let parsed = Url::parse(address).ok()?;
-        let host = parsed.host_str()?;
-        Some(host.trim_start_matches("www.").to_string())
+        let labels: Vec<&str> = parsed.host_str()?.split('.').collect();
+        // The last two are the site's own name, even in m.example
+        let (before, site) = labels.split_at(labels.len().saturating_sub(2));
+        let copy = |label: &&str| matches!(*label, "www" | "m" | "mobile");
+        let named = before.iter().filter(|label| !copy(label));
+        Some(named.chain(site).copied().collect::<Vec<_>>().join("."))
     };
     match (host(url), host(&final_url)) {
         (Some(from), Some(to)) if from != to => Some(final_url),
@@ -542,6 +547,26 @@ mod tests {
             go("https://a.example/", Some("https://www.a.example/")),
             None
         );
+        // Nor does the mobile copy of a site, as Wikipedia's
+        for (mobile, site) in [
+            (
+                "https://en.m.wikipedia.org/wiki/A",
+                "https://en.wikipedia.org/wiki/A",
+            ),
+            ("https://m.a.example/", "https://www.a.example/"),
+            ("https://mobile.a.example/", "https://a.example/"),
+        ] {
+            assert_eq!(go(mobile, Some(site)), None, "{mobile}");
+            assert_eq!(go(site, Some(mobile)), None, "{site}");
+        }
+        // Another site, whatever its name looks like
+        for (from, to) in [
+            ("https://m.example/", "https://www.example/"),
+            ("https://en.m.wikipedia.org/", "https://de.wikipedia.org/"),
+            ("https://m.a.example/", "https://m.b.example/"),
+        ] {
+            assert_eq!(go(from, Some(to)).as_deref(), Some(to), "{from}");
+        }
         // No final address, or an address without a host
         assert_eq!(go("https://a.example/", None), None);
         assert_eq!(go("https://a.example/", Some("about:blank")), None);

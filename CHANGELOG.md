@@ -11,6 +11,8 @@ All notable changes to Möllendorff Ref.
 
 ### Fixed
 
+- The mobile address of a page that sends ref to the site's normal address, or the other way round, is no longer a redirect to another host: `https://en.m.wikipedia.org/wiki/Canada` gave no text, and is now the article (WIKIPEDIA_MOBILE).
+  This holds for `ref fetch`, `ref check-links` and `ref verify-refs`.
 - `ref pdf` reads valid PDFs that it called malformed: those where a pixel of a picture looked like a drawing instruction, and those with a drawn (Type 3) font that lists no width for a character (PDF_PANICS).
   Pictures are no longer unpacked at all.
 
