@@ -11,6 +11,14 @@ All notable changes to Möllendorff Ref.
 
 ### Fixed
 
+- `ref refresh-data` gave wrong amounts without a word:
+  - thousands set apart by spaces, as in French, lost all but the last three digits: `1 234 567 €` was 567 €, `1 200 %` was 200 %;
+  - a year before an amount took its sign: `In 2025 $3 million` was 2025 $;
+  - a number took its scale from the next paragraph;
+  - a range lost its start or its scale (`$5-10 million` was $5), and a minus sign was lost: `-3.5%` was 3.5%. A range is now one value, `5-10`;
+  - `$5 M&Ms` was 5 million;
+  - `2 milliards €`, `3,5 millions de dollars` and `12 500 euros` were not found.
+- `--timeout` above 30000 waited only 30 seconds, and `ref verify-refs` then recorded the reference as `dead`, not `timeout`.
 - The mobile address of a page that sends ref to the site's normal address, or the other way round, is no longer a redirect to another host: `https://en.m.wikipedia.org/wiki/Canada` gave no text, and is now the article (WIKIPEDIA_MOBILE).
   This holds for `ref fetch`, `ref check-links` and `ref verify-refs`.
 - `ref pdf` reads valid PDFs that it called malformed: those where a pixel of a picture looked like a drawing instruction, and those with a drawn (Type 3) font that lists no width for a character (PDF_PANICS).
