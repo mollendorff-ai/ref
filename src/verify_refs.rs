@@ -8,6 +8,8 @@
 //! - login: 200 but login required
 //! - blocked: a bot check in place of the page
 //! - timeout: no answer in time, twice (the page may be slow, or gone)
+//!
+//! When the proxy failed, the page was never asked: the entry stays as it was.
 
 use crate::access::{self, Access};
 use crate::browser::{page_failure, BrowserPool};
@@ -61,6 +63,8 @@ pub struct VerifySummary {
     pub login: usize,
     pub blocked: usize,
     pub timeout: usize,
+    /// Those whose check could not be made because the proxy failed
+    pub unchecked: usize,
     pub skipped: usize,
 }
 
@@ -75,6 +79,10 @@ pub struct CheckedReference {
     /// The title the entry got, when it had only its URL
     #[serde(skip_serializing_if = "Option::is_none")]
     pub new_title: Option<String>,
+    /// True when the check could not be made: the entry is as it was, and the
+    /// notes here say why
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unchecked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
 }
@@ -96,11 +104,11 @@ pub struct VerifyOutput {
 ///
 /// Returns error if the references file can't be read, parsed, or written
 /// back, or Chrome fails (then the file is left as it was).
-/// Returns `Ok(false)` when any reference is dead.
+/// Returns `Ok(false)` when any reference is dead, or could not be checked.
 pub async fn run_verify_refs(args: VerifyRefsArgs, out: &mut dyn std::io::Write) -> Result<bool> {
     let output = verify_refs_core(&args).await?;
     writeln!(out, "{}", serde_json::to_string(&output)?)?;
-    Ok(output.summary.dead == 0)
+    Ok(output.summary.dead + output.summary.unchecked == 0)
 }
 
 /// Verify in a browser of its own, started only when there is something to verify.
@@ -179,9 +187,14 @@ impl Plan {
 
     fn output(&self, references: Vec<CheckedReference>) -> VerifyOutput {
         let total = self.refs.references.len();
-        let statuses: Vec<Status> = references.iter().map(|r| r.status).collect();
+        let checked = references.iter().filter(|r| !r.unchecked);
+        let statuses: Vec<Status> = checked.map(|r| r.status).collect();
+        let unchecked = references.len() - statuses.len();
         VerifyOutput {
-            summary: compute_summary(total, total - self.chosen.len(), &statuses),
+            summary: VerifySummary {
+                unchecked,
+                ..compute_summary(total, total - self.chosen.len(), &statuses)
+            },
             references,
             file: self.file.display().to_string(),
             timestamp: Utc::now().to_rfc3339(),
@@ -222,13 +235,13 @@ impl Plan {
     ) -> Result<()> {
         let slow = checks
             .iter()
-            .filter(|c| c.status == Status::Timeout)
+            .filter(|c| c.status == Some(Status::Timeout))
             .count();
         if slow > 0 {
             eprintln!("Trying {slow} without an answer again, one at a time...");
         }
         for (result, &idx) in checks.iter_mut().zip(&self.chosen) {
-            if result.status == Status::Timeout {
+            if result.status == Some(Status::Timeout) {
                 *result = self.check(pool, idx, timeout).await?;
             }
         }
@@ -266,7 +279,9 @@ impl Plan {
         for (result, &idx) in checks.into_iter().zip(&self.chosen) {
             checked.push(record(&mut self.refs.references[idx], result));
         }
-        self.refs.meta.last_verified = Some(Utc::now().to_rfc3339());
+        if checked.iter().any(|c| !c.unchecked) {
+            self.refs.meta.last_verified = Some(Utc::now().to_rfc3339());
+        }
         self.refs.meta.total_links = self.refs.references.len();
 
         if dry_run {
@@ -281,22 +296,34 @@ impl Plan {
     }
 }
 
-/// Write a check's result into its entry, and say what it changed
+/// Write a check's result into its entry, and say what it changed. A check that
+/// could not be made changes nothing.
 fn record(entry: &mut Reference, result: VerifyResult) -> CheckedReference {
-    let was = (entry.status != result.status).then_some(entry.status);
+    let Some(status) = result.status else {
+        return CheckedReference {
+            url: entry.url.clone(),
+            status: entry.status,
+            was: None,
+            new_title: None,
+            unchecked: true,
+            notes: result.notes,
+        };
+    };
+    let was = (entry.status != status).then_some(entry.status);
     // A title someone wrote is kept; only a bare URL gives way
     let new_title = result.title.filter(|_| entry.title == entry.url);
     if let Some(title) = &new_title {
         entry.title.clone_from(title);
     }
-    entry.status = result.status;
+    entry.status = status;
     entry.verified = Some(Utc::now().to_rfc3339());
     entry.notes.clone_from(&result.notes);
     CheckedReference {
         url: entry.url.clone(),
-        status: result.status,
+        status,
         was,
         new_title,
+        unchecked: false,
         notes: result.notes,
     }
 }
@@ -313,6 +340,7 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
         login: 0,
         blocked: 0,
         timeout: 0,
+        unchecked: 0,
         skipped,
     };
 
@@ -334,7 +362,8 @@ fn compute_summary(total: usize, skipped: usize, statuses: &[Status]) -> VerifyS
 
 /// Result of verifying a single URL
 struct VerifyResult {
-    status: Status,
+    /// `None` when the check could not be made, so nothing is known of the URL
+    status: Option<Status>,
     notes: Option<String>,
     /// The page's own title, when the page itself was read
     title: Option<String>,
@@ -343,7 +372,7 @@ struct VerifyResult {
 impl VerifyResult {
     fn new(status: Status, notes: Option<String>) -> Self {
         Self {
-            status,
+            status: Some(status),
             notes,
             title: None,
         }
@@ -381,6 +410,13 @@ async fn verify_on(
     if nav.timed_out() {
         let note = format!("No answer within {timeout} ms");
         return Ok(VerifyResult::new(Status::Timeout, Some(note)));
+    }
+    if nav.proxy_failed() {
+        return Ok(VerifyResult {
+            status: None,
+            notes: nav.error,
+            title: None,
+        });
     }
     judge(page, url, nav).await
 }
@@ -421,7 +457,7 @@ async fn judge(
     // The title of a sign-in page or a bot check is not the page's
     let title = nav.title.filter(|t| status == Status::Ok && !t.is_empty());
     Ok(VerifyResult {
-        status,
+        status: Some(status),
         notes,
         title,
     })
@@ -568,6 +604,55 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn a_proxy_that_failed_says_nothing_about_a_reference() {
+        // Needs Chrome (ADR-004). Before, the reference was dead.
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("references.yaml");
+        // Chrome goes to an address of this machine without the proxy
+        write_reference(&file, "http://ref-test.invalid/");
+        let good = std::fs::read_to_string(&file)
+            .unwrap()
+            .replace("status: pending", "status: ok\n  notes: kept");
+        std::fs::write(&file, good).unwrap();
+        let path = file.to_str().unwrap();
+        // Nothing listens at the proxy's address
+        let proxy = ["--proxy", "http://127.0.0.1:9"];
+        let line = [
+            "verify-refs",
+            "--profile",
+            "fresh",
+            proxy[0],
+            proxy[1],
+            path,
+        ];
+        let (code, out, _) = ref_cmd(&line).await;
+        assert_eq!(code, ExitCode::from(1), "the check was not made: {out}");
+        let json: serde_json::Value = serde_json::from_str(&out).unwrap();
+        let s = &json["summary"];
+        assert_eq!(
+            (&s["unchecked"], &s["verified"], &s["dead"]),
+            (&1.into(), &0.into(), &0.into()),
+            "{out}"
+        );
+        let entry = &json["references"][0];
+        assert_eq!(
+            (&entry["status"], &entry["unchecked"]),
+            (&"ok".into(), &true.into())
+        );
+        let why = entry["notes"].as_str().unwrap();
+        assert!(why.starts_with("PROXY_FAILED: "), "{why}");
+
+        let written = std::fs::read_to_string(&file).unwrap();
+        let refs: ReferencesFile = serde_saphyr::from_str(&written).unwrap();
+        let entry = &refs.references[0];
+        assert_eq!(
+            (entry.status, entry.notes.as_deref()),
+            (Status::Ok, Some("kept"))
+        );
+        assert_eq!((&entry.verified, &refs.meta.last_verified), (&None, &None));
+    }
+
+    #[tokio::test]
     async fn a_title_that_is_only_the_url_becomes_the_pages_title() {
         // Needs Chrome (ADR-004). A sign-in page's title is not the page's.
         let base = serve();
@@ -606,7 +691,7 @@ pub(crate) mod tests {
     #[test]
     fn a_panicked_check_ends_the_run_with_an_error() {
         let ok = VerifyResult::new(Status::Ok, None);
-        assert_eq!(settled(Ok(Ok(ok))).unwrap().status, Status::Ok);
+        assert_eq!(settled(Ok(Ok(ok))).unwrap().status, Some(Status::Ok));
         let err = settled(Err("boom".into())).err().unwrap();
         assert_eq!(err.to_string(), "Internal error in ref: boom");
     }

@@ -4,6 +4,7 @@
 //! Output matches fetch command structure for consistency.
 //!
 //! - [`layout`]: text and metadata from the PDF, keeping column gaps
+//! - [`mend`]: what a valid PDF needs before pdf-extract can read it
 //! - [`tables`]: tables found in that text
 //! - [`headings`] and [`sections`]: headings, and sections between them
 //! - [`fields`]: title, author, date, DOI, links and code
@@ -11,6 +12,7 @@
 mod fields;
 mod headings;
 mod layout;
+mod mend;
 mod sections;
 mod tables;
 

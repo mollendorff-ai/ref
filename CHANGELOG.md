@@ -4,6 +4,16 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+### Changed
+
+- `ref verify-refs` leaves an entry as it was when the proxy failed, because that says nothing about the reference; it became `dead` (VERIFY_REFS_PROXY).
+  The output counts it in `summary.unchecked`, marks it `"unchecked": true` with the reason in `notes`, and the run still exits `1`.
+
+### Fixed
+
+- `ref pdf` reads valid PDFs that it called malformed: those where a pixel of a picture looked like a drawing instruction, and those with a drawn (Type 3) font that lists no width for a character (PDF_PANICS).
+  Pictures are no longer unpacked at all.
+
 ## [1.17.0] - 2026-12-31
 
 **Before you update:** `ref verify-refs` can now write the status `timeout` to references.yaml, and ref 1.16.0 and older cannot read a file that has it.

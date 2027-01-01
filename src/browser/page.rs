@@ -321,6 +321,14 @@ impl PageResult {
             .is_some_and(|e| e == NAVIGATION_TIMEOUT || e.starts_with("TIMEOUT: "))
     }
 
+    /// Whether the proxy failed, which says nothing about the page
+    #[must_use]
+    pub fn proxy_failed(&self) -> bool {
+        self.error
+            .as_deref()
+            .is_some_and(|e| e.starts_with("PROXY_FAILED: "))
+    }
+
     /// A navigation that failed with `error`: no status, type or title
     #[must_use]
     pub fn failed(error: String) -> Self {
@@ -379,6 +387,8 @@ mod tests {
         assert_eq!(failed.error.as_deref(), Some("TIMEOUT: slow"));
         assert!(failed.timed_out(), "Chrome's own time limit");
         assert!(!PageResult::failed("DNS_FAILED: gone".into()).timed_out());
+        assert!(PageResult::failed("PROXY_FAILED: refused".into()).proxy_failed());
+        assert!(!failed.proxy_failed());
         assert!(failed.status.is_none() && failed.mime.is_none() && failed.title.is_none());
     }
 

@@ -16,6 +16,7 @@ pub(super) fn extract_layout_text(bytes: &[u8]) -> Result<Layout, pdf_extract::O
     if doc.is_encrypted() {
         doc.decrypt("")?;
     }
+    super::mend::mend(&mut doc);
     let mut out = LayoutText::default();
     pdf_extract::output_doc(&doc, &mut out)?;
     let info = PdfInfo {

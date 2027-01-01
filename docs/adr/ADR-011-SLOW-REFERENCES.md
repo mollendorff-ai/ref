@@ -27,6 +27,18 @@ The summary was all that was printed, so `--dry-run` could not say which entries
 5. **A title that is only the URL becomes the page's title**, when the status is `ok`.
    The title of a sign-in page, a bot check or an error page is not the reference's, and a title someone wrote is never replaced.
 
+## Amendment (2027-01-01): a proxy that failed
+
+When the proxy failed (`PROXY_FAILED`, ADR-007), the site was never asked, and the reference was recorded as `dead` all the same.
+
+6. **The entry stays as it was**: its status, its notes and the time of its last check.
+   The output counts it in `summary.unchecked`, not in `summary.verified`, and gives the reason.
+7. **The run exits 1.**
+   With the proxy down nothing is checked at all, and a run that checked nothing must not look like a good one.
+   A proxy also answers this way for a site it cannot reach or does not allow, so behind one, a reference that is gone can stay unchecked.
+
+Claude, after Hypatia, Ref code session.
+
 ## Consequences
 
 - A references.yaml can hold a status that an older ref does not read.
