@@ -83,6 +83,8 @@ upcoming:
     deliverables:
       - "Done in 1.17.0, see the changelog"
       - "Done after 1.17.0: columns 0.45 to 1 font size apart are told apart when other rows have the gap too; compared on 35 PDFs"
+      - "Done after 1.17.0: numbers run together where a font gives one width for a range of characters (BEA's GDP release), and justified text read as tables where a PDF writes a space before each small gap (17 or 18 of the 20 tables of IRS Publications 15-T and 501)"
+      - "Done after 1.17.0: dots that lead to a number are no cells (IRS Forms 1040 and W-4)"
       - "Left: columns less than 0.45 font sizes apart are read as one cell (arXiv 2302.13971: 'Chinchilla 70B'); an alert names the table when such a cell covers two columns"
       - "Left: a table drawn column by column has its row labels in the text, not in the table (h15.pdf)"
       - "Left: pictures with upright words in columns (arXiv 1810.04805, Figures 1 to 3) and formulas (arXiv 1412.6980) still come out as tables, and so do labels in plots (arXiv 1207.7214)"
@@ -93,6 +95,12 @@ upcoming:
     goal: "SHORT_TEXT"
     deliverables:
       - "Found 2027-01-01 while fixing SELECTOR_EMPTY: without --selector, a block of one or two characters is left out without a word, so <h3>Basic</h3><p>$5</p><p>per month</p> gives 'per month'; the limit also drops stray marks and counters, so compare real pages before changing it"
+  - summary: "PDF headings that are sentences, and the text that long sections lose"
+    goal: "PDF_HEADINGS"
+    deliverables:
+      - "Found 2027-01-02: a footnote ('5 The estimation is based on a'), a year in a list of references ('2018. Maskgan: Better text'), a list item, or a line that starts with 'section 9 of' becomes a heading; 51 of the first 100 of the ECB's Economic Bulletin 1/2024 look so, and the limit of 100 sections then cuts its last pages"
+      - "Tried: no numbered heading in print smaller than the body, and none that starts with a small letter; it removed nearly all of them in 48 PDFs and no real heading seen"
+      - "But with fewer false breaks, more sections pass 10,000 characters and are cut: the FDA's guidance on 510(k) changes lost 15% of its text, arXiv 2005.14165 6%. So first let a long section go on in another with the same heading, or decide on another limit"
   - summary: "Bot checks that ref does not know"
     goal: "MORE_BOT_CHECKS"
     deliverables:

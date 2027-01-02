@@ -840,11 +840,17 @@ mod tests {
         let mut writer = KillOnDrop(
             std::process::Command::new("sh")
                 .arg("-c")
-                .arg("d=${0#--user-data-dir=}; while :; do mkdir -p \"$d/inner\"; touch \"$d/inner/f\"; done")
+                .arg("d=${0#--user-data-dir=}; touch \"$d/inner/f\"; echo writing; while :; do mkdir -p \"$d/inner\"; touch \"$d/inner/f\"; done")
                 .arg(format!("--user-data-dir={}", profile.display()))
+                .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap(),
         );
+        // A program that is only starting has no command line in /proc yet
+        let mut said = [0; 8];
+        let out = writer.0.stdout.as_mut().unwrap();
+        std::io::Read::read_exact(out, &mut said).unwrap();
+        assert_eq!(&said, b"writing\n");
         remove_dir_retrying(&profile);
         // Ended by a kill before the removal; it was never waited for, so it is
         // a zombie now and `try_wait` returns at once
