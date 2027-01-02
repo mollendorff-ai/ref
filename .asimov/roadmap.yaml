@@ -98,7 +98,7 @@ upcoming:
   - summary: "PDF headings that are sentences, and the text that long sections lose"
     goal: "PDF_HEADINGS"
     deliverables:
-      - "Done after 1.17.0: a section over 10,000 characters goes on in the next one; footnotes in small print, 'section 9 of', '2022. However' and '158 GeV' are no headings; no less text in any of 48 PDFs, and 18 that were cut no longer are"
+      - "Done after 1.17.0: a section over 10,000 characters goes on in the next one; footnotes in small print, 'section 9 of', '2022. However' and '158 GeV' are no headings; no letter of text lost in any of 48 PDFs, and 17 that were cut no longer are"
       - "Left: items of a numbered list count as headings, so IRS Publication 501, the ECB's Economic Bulletin 1/2024 and arXiv 1207.7214 pass the limit of 100 sections and lose their last pages"
   - summary: "Bot checks that ref does not know"
     goal: "MORE_BOT_CHECKS"
