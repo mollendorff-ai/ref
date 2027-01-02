@@ -87,6 +87,10 @@ pub(super) fn detect_heading(line: &str, config: &HeadingConfig) -> Option<Headi
     if trimmed.ends_with(',') || trimmed.ends_with(';') {
         return None;
     }
+    // A line of a table of contents, its dots set apart
+    if trimmed.contains(". . . ") {
+        return None;
+    }
 
     let cleaned = HEADING_PATTERNS
         .page_ref_suffix
@@ -205,6 +209,8 @@ mod tests {
             heading("1. Introduction"),
             Some((1, "1. Introduction".to_string()))
         );
+        // A line of a table of contents
+        assert!(heading("2.1 Terms and Acronyms . . . . . . . . 2").is_none());
         // An empty Roman numeral is not one
         assert!(heading(". Something follows").is_none());
         // ALL CAPS with fewer than three letters

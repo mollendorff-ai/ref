@@ -36,6 +36,8 @@ All notable changes to Möllendorff Ref.
   A small gap counts as one between columns when the other rows have it too.
 - `ref pdf` ran numbers of a table together without a word (`2.510.070.47` for 2.51, 0.07 and 0.47) in PDFs whose fonts give one width for a range of characters, as the BEA's GDP release does (PDF_GLUED_NUMBERS).
   Their words lost their spaces too.
+- `ref pdf` no longer takes justified text for tables where the PDF writes a space before each small gap (PDF_FALSE_TABLES).
+  In IRS Publication 15-T such text filled 17 of the 20 tables that ref gives; they are now its tax tables.
 - The first row of a table in a PDF is no longer taken for its headings when it holds a measured amount such as `82.3`.
 
 ## [1.17.0] - 2026-12-31

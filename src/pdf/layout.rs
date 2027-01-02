@@ -401,7 +401,8 @@ impl LayoutText {
                     .saturating_sub(self.line_chars)
                     .max(2)
             }
-            _ => 1,
+            // (a space may be written before the gap: together they are one)
+            _ => usize::from(self.spaces == 0),
         }
     }
 }
@@ -851,6 +852,21 @@ mod tests {
     }
 
     #[test]
+    fn words_of_justified_text_are_one_space_apart() {
+        // The IRS writes a space and then moves on, to fill the line. Before,
+        // each word was a cell of a table.
+        let words = [
+            (72.0, "each "),
+            (105.0, "paycheck "),
+            (163.0, "instead "),
+            (215.0, "of"),
+        ];
+        let words = words.map(|(x, word)| (x, 700.0, word));
+        let text = extract_layout_text(&pdf_with_text(&words)).unwrap().text;
+        assert_eq!(text.trim(), "each paycheck instead of");
+    }
+
+    #[test]
     fn layout_gap_spaces_line_up_columns() {
         let mut out = LayoutText {
             line_origin: Some(72.0),
@@ -866,6 +882,10 @@ mod tests {
         // Text already past the column still gets a two-space column gap
         out.line_chars = 40;
         assert_eq!(out.gap_spaces(222.0, 10.0), 2);
+        // A space that is written already is that space
+        out.spaces = 1;
+        assert_eq!(out.gap_spaces(113.0, 10.0), 0);
+        out.spaces = 0;
         // No line start known (first run of a line): one space
         out.line_origin = None;
         assert_eq!(out.gap_spaces(222.0, 10.0), 1);
