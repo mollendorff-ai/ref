@@ -34,6 +34,8 @@ All notable changes to Möllendorff Ref.
   Pictures are no longer unpacked at all.
 - `ref pdf` tells columns apart that stand less than one font size from each other (PDF_TABLES): a cell such as `86.0 91.7`, and headings such as `MNLI-m QNLI MRPC`, were two or more cells read as one.
   A small gap counts as one between columns when the other rows have it too.
+- `ref pdf` ran numbers of a table together without a word (`2.510.070.47` for 2.51, 0.07 and 0.47) in PDFs whose fonts give one width for a range of characters, as the BEA's GDP release does (PDF_GLUED_NUMBERS).
+  Their words lost their spaces too.
 - The first row of a table in a PDF is no longer taken for its headings when it holds a measured amount such as `82.3`.
 
 ## [1.17.0] - 2026-12-31
