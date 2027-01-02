@@ -87,12 +87,42 @@ fn tables_of(region: &[Vec<Row>], config: &TableConfig) -> Vec<Table> {
             let table = parse_table_region(&rest[..parts].concat(), config);
             table.filter(|(_, fits)| *fits).map(|table| (parts, table))
         });
-        let alone = || parse_table_region(&rest[0], config).map(|table| (1, table));
-        let found = joined.or_else(alone);
-        rest = &rest[found.as_ref().map_or(1, |(parts, _)| *parts)..];
-        tables.extend(found.map(|(_, (table, _))| table));
+        let Some((parts, (table, _))) = joined else {
+            tables.extend(alone(&rest[0], config));
+            rest = &rest[1..];
+            continue;
+        };
+        tables.push(table);
+        rest = &rest[parts..];
     }
     tables
+}
+
+/// The table of these rows. When they share no columns because one row has
+/// more cells than all others, the tables above and below that row, if their
+/// rows are alike: three at least, with as many cells in each, more than two.
+fn alone(rows: &[Row], config: &TableConfig) -> Vec<Table> {
+    if let Some((table, _)) = parse_table_region(rows, config) {
+        return vec![table];
+    }
+    let rows = &join_cells(rows)[..];
+    let cells = |row: &Row| row.runs.len();
+    let width = rows.iter().map(cells).max();
+    let mut fullest = (0..rows.len()).filter(|&i| Some(cells(&rows[i])) == width);
+    let (Some(odd), None) = (fullest.next(), fullest.next()) else {
+        return Vec::new();
+    };
+    let sides = [&rows[..odd], &rows[odd + 1..]].into_iter();
+    let alike = |side: &&[Row]| {
+        let same = side
+            .windows(2)
+            .all(|pair| cells(&pair[0]) == cells(&pair[1]));
+        same && side.len() > 2 && cells(&side[0]) > 2
+    };
+    let found = sides
+        .filter(alike)
+        .filter_map(|side| parse_table_region(side, config));
+    found.map(|(table, _)| table).collect()
 }
 
 /// Parse the rows of a region into a table, and say whether all its cells
@@ -309,6 +339,31 @@ mod tests {
 
     pub(super) fn rows(text: &str) -> Vec<Vec<String>> {
         tables_in(text).into_iter().flat_map(|t| t.rows).collect()
+    }
+
+    #[test]
+    fn a_row_with_more_cells_than_the_others_does_not_cost_the_table() {
+        // IRS Form 1040, lines 7a to 11a: 7b asks for two boxes
+        let line = |no, text, last| format!("{no:<4}{text:<56}{last}\n");
+        let odd = "7b  Check if:  Not required      Includes it\n".to_string();
+        let even = [
+            line("8", "Additional income", "8"),
+            line("9", "Total income", "9"),
+            line("10", "Adjustments to it", "10"),
+        ];
+        let even = even.concat();
+        let first = line("7a", "Capital gain", "7a");
+        // Two such rows may be rows of another table
+        let twice = [&first, &odd, &odd, &even].map(String::as_str);
+        assert!(tables_in(&twice.concat()).is_empty());
+        let tables = tables_in(&[first, odd, even].concat());
+        assert_eq!(tables.len(), 1, "{tables:?}");
+        assert_eq!(tables[0].rows.len(), 3);
+        assert_eq!(tables[0].rows[0], ["8", "Additional income", "8"]);
+        // Rows of two cells on its sides may be anything
+        let even = "(a)   Yes\n(b)     In the U.S.\n(c)        No\n";
+        let odd = format!("{:60}x  y  z  w\n", "");
+        assert!(tables_in(&[even, &odd, even].concat()).is_empty());
     }
 
     #[test]

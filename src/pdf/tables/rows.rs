@@ -98,6 +98,38 @@ fn split_near(text: &str, (start, end): (f64, f64), place: &Line) -> Vec<Run> {
     runs
 }
 
+/// The runs without the dots that lead the eye to a number at the end of the
+/// line ("income . . . . 8a"), each of which may stand a column gap from the
+/// next. A dot for a missing value stands further from its neighbours.
+fn without_leaders(runs: Vec<Run>, size: f64) -> Vec<Run> {
+    let mut kept: Vec<Run> = Vec::new();
+    let mut last_dot = None;
+    for run in runs {
+        let words = without_dots(&run.text);
+        let near = last_dot.is_some_and(|end: f64| run.start - end < size * LEADER_GAP_EM);
+        last_dot = (words != run.text).then_some(run.end);
+        match kept.last_mut() {
+            Some(before) if near && words.is_empty() => {
+                // (the first of the dots may stand in the run before)
+                before.text = without_dots(&before.text).to_string();
+            }
+            _ => kept.push(run),
+        }
+    }
+    kept.retain(|run| !run.text.is_empty());
+    kept
+}
+
+/// The text without the dots set apart at its end: "income . ."
+fn without_dots(text: &str) -> &str {
+    let words = text.trim_end_matches(" .");
+    if words == "." {
+        ""
+    } else {
+        words
+    }
+}
+
 /// Whether two words may be one number, its thousands set apart: "1 234"
 fn is_grouped(before: &str, word: &str) -> bool {
     let digits = |text: &str| text.chars().take_while(char::is_ascii_digit).count();
@@ -169,6 +201,10 @@ fn word_space(place: &Line, start: f64) -> f64 {
 /// page column stand 0.5 to 0.8 apart.
 const NEAR_GAP_EM: f64 = 0.45;
 
+/// The dots that lead to a number stand no further apart than this (in font
+/// sizes); in IRS forms it is 1 to 2
+const LEADER_GAP_EM: f64 = 2.5;
+
 /// Words are seldom further apart than this (0.6 in a font for code)
 const WORD_GAP_EM: f64 = 0.61;
 
@@ -190,9 +226,11 @@ impl Row {
             y: place.y,
             size: place.size,
             stacked: false,
-            runs: runs
-                .flat_map(|(text, span)| split_near(&text, *span, place))
-                .collect(),
+            runs: without_leaders(
+                runs.flat_map(|(text, span)| split_near(&text, *span, place))
+                    .collect(),
+                place.size,
+            ),
         }
     }
 
@@ -663,6 +701,17 @@ mod tests {
         // Code: a fixed width, 0.6 for a space
         let code: &[(f64, &str)] = &[(0.0, "int"), (0.6, "i"), (0.6, "="), (1.2, "0;")];
         assert_eq!(near_cells(&[code, code, code])[0], ["int i =", "0;"]);
+    }
+
+    #[test]
+    fn dots_that_lead_to_a_number_are_no_cells() {
+        // IRS Form W-4: the dots stand 1.5 to 2 font sizes apart
+        let dot = (1.2, ".");
+        let line: &[(f64, &str)] = &[(0.0, "income"), (0.3, "."), dot, dot, dot, (2.0, "8a")];
+        assert_eq!(near_cells(&[line, line])[0], ["income", "8a"]);
+        // A dot for a missing value stands in its column
+        let row: &[(f64, &str)] = &[(0.0, "Tea"), (3.0, "."), (3.0, "."), (3.0, "7")];
+        assert_eq!(near_cells(&[row, row])[0], ["Tea", ".", ".", "7"]);
     }
 
     #[test]

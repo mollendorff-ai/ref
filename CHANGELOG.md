@@ -38,6 +38,8 @@ All notable changes to Möllendorff Ref.
   Their words lost their spaces too.
 - `ref pdf` no longer takes justified text for tables where the PDF writes a space before each small gap (PDF_FALSE_TABLES).
   In IRS Publication 15-T such text filled 17 of the 20 tables that ref gives; they are now its tax tables.
+- `ref pdf` no longer makes a cell of each dot that leads to a number at the end of a line (`income . . . . 8a`), as IRS forms have them (PDF_LEADERS).
+  One row with more cells than the others no longer costs the whole table either.
 - The first row of a table in a PDF is no longer taken for its headings when it holds a measured amount such as `82.3`.
 
 ## [1.17.0] - 2026-12-31
