@@ -40,6 +40,10 @@ All notable changes to Möllendorff Ref.
   In IRS Publication 15-T such text filled 17 of the 20 tables that ref gives; they are now its tax tables.
 - `ref pdf` no longer makes a cell of each dot that leads to a number at the end of a line (`income . . . . 8a`), as IRS forms have them (PDF_LEADERS).
   One row with more cells than the others no longer costs the whole table either.
+- `ref pdf` cut a section after 10,000 characters and lost the rest (PDF_HEADINGS).
+  A longer one now goes on in the next section, named `... (continued)`: the GPT-3 paper gives 236,000 characters instead of 178,000.
+  The limit of 100 sections for a PDF stays.
+- `ref pdf` took lines for headings that are none (PDF_HEADINGS): numbered footnotes in small print, sentences that go on with `section 9 of ...`, `2022. However, ...` or `158 GeV ...`.
 - The first row of a table in a PDF is no longer taken for its headings when it holds a measured amount such as `82.3`.
 
 ## [1.17.0] - 2026-12-31

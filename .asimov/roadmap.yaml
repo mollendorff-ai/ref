@@ -98,9 +98,8 @@ upcoming:
   - summary: "PDF headings that are sentences, and the text that long sections lose"
     goal: "PDF_HEADINGS"
     deliverables:
-      - "Found 2027-01-02: a footnote ('5 The estimation is based on a'), a year in a list of references ('2018. Maskgan: Better text'), a list item, or a line that starts with 'section 9 of' becomes a heading; 51 of the first 100 of the ECB's Economic Bulletin 1/2024 look so, and the limit of 100 sections then cuts its last pages"
-      - "Tried: no numbered heading in print smaller than the body, and none that starts with a small letter; it removed nearly all of them in 48 PDFs and no real heading seen"
-      - "But with fewer false breaks, more sections pass 10,000 characters and are cut: the FDA's guidance on 510(k) changes lost 15% of its text, arXiv 2005.14165 6%. So first let a long section go on in another with the same heading, or decide on another limit"
+      - "Done after 1.17.0: a section over 10,000 characters goes on in the next one; footnotes in small print, 'section 9 of', '2022. However' and '158 GeV' are no headings; no letter of text lost in any of 48 PDFs, and 17 that were cut no longer are"
+      - "Left: items of a numbered list count as headings, so IRS Publication 501, the ECB's Economic Bulletin 1/2024 and arXiv 1207.7214 pass the limit of 100 sections and lose their last pages"
   - summary: "Bot checks that ref does not know"
     goal: "MORE_BOT_CHECKS"
     deliverables:

@@ -103,7 +103,9 @@ pub(super) fn detect_heading(line: &str, config: &HeadingConfig) -> Option<Headi
     }
 
     // 1. Structural keywords (highest confidence)
-    if HEADING_PATTERNS.structural_keyword.is_match(&cleaned) {
+    // ("section 9 of Pub. 15" is text that goes on from the line before)
+    let capital = cleaned.starts_with(char::is_uppercase);
+    if capital && HEADING_PATTERNS.structural_keyword.is_match(&cleaned) {
         return Some(HeadingMatch {
             text: cleaned,
             level: 1,
@@ -132,6 +134,9 @@ pub(super) fn detect_heading(line: &str, config: &HeadingConfig) -> Option<Headi
     // 4. Numbered sections
     if let Some(caps) = HEADING_PATTERNS.numbered_section.captures(&cleaned) {
         let number_part = caps.get(1).map_or("", |m| m.as_str());
+        if is_amount_or_date(number_part) {
+            return None;
+        }
         // "1." -> level 1, "1.2" -> level 2, "1.2.3" -> level 3
         let trimmed_number = number_part.trim_end_matches('.');
         let level = trimmed_number.matches('.').count() + 1;
@@ -180,6 +185,24 @@ pub(super) fn detect_heading(line: &str, config: &HeadingConfig) -> Option<Headi
     None
 }
 
+/// Whether the number in front of a line is part of its text: a year that ends
+/// a sentence, or a large number that is no year ("158 pages"). "2027 Tax
+/// Tables" and "101. Definitions" are headings.
+fn is_amount_or_date(number: &str) -> bool {
+    let large = number.len() > 2 && !number.contains('.');
+    large && !is_year(number) || ends_with_year(number)
+}
+
+/// Whether a word is a year at the end of a sentence or of the authors of a
+/// reference, so that the line goes on with what came before: "2022."
+pub(super) fn ends_with_year(word: &str) -> bool {
+    word.strip_suffix('.').is_some_and(is_year)
+}
+
+fn is_year(word: &str) -> bool {
+    word.len() == 4 && ("1000"..="2100").contains(&word)
+}
+
 /// Validate Roman numeral string
 fn is_valid_roman_numeral(s: &str) -> bool {
     if s.is_empty() || s.len() > 4 {
@@ -209,8 +232,26 @@ mod tests {
             heading("1. Introduction"),
             Some((1, "1. Introduction".to_string()))
         );
-        // A line of a table of contents
+        // A line of a table of contents, and a reference inside a sentence
         assert!(heading("2.1 Terms and Acronyms . . . . . . . . 2").is_none());
+        assert!(heading("section 9 of Pub. 15 for details on how a 2027 Form").is_none());
+        assert_eq!(heading("SECTION 9"), Some((1, "SECTION 9".to_string())));
+        // A year at the end of a sentence, and an amount
+        for no in [
+            "2022. However, there are risks",
+            "158 GeV at 95% CL",
+            "2848 Power of",
+        ] {
+            assert!(heading(no).is_none(), "{no}");
+        }
+        for yes in [
+            "2027 Tax Tables",
+            "101. Definitions",
+            "10.12 Results",
+            "12 Results",
+        ] {
+            assert!(heading(yes).is_some(), "{yes}");
+        }
         // An empty Roman numeral is not one
         assert!(heading(". Something follows").is_none());
         // ALL CAPS with fewer than three letters

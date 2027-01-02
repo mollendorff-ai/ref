@@ -2,7 +2,7 @@
 
 use super::header::has_numeric_value;
 use super::TableConfig;
-use crate::pdf::headings::{detect_heading, HeadingConfig};
+use crate::pdf::headings::{detect_heading, ends_with_year, HeadingConfig};
 use crate::pdf::layout::Line;
 
 /// How near a run stands to the one before it, when the two are less than a
@@ -394,11 +394,13 @@ pub(super) fn cell_runs(line: &str) -> Vec<String> {
 }
 
 /// A line that is a confident heading ("2.1  Notes on the data") is never a
-/// table row, even when a gap separates its number from its title
+/// table row, even when a gap separates its number from its title. Nor is the
+/// line of a reference that starts with its year ("2022.  Scaling laws").
 pub(super) fn is_heading_line(line: &str) -> bool {
-    find_gaps(line.trim(), 2).len() < 2
-        && detect_heading(line.trim(), &HeadingConfig::default())
-            .is_some_and(|h| h.confidence >= 0.8)
+    let line = line.trim();
+    let dated = line.split(' ').next().is_some_and(ends_with_year);
+    let heading = detect_heading(line, &HeadingConfig::default());
+    find_gaps(line, 2).len() < 2 && (dated || heading.is_some_and(|h| h.confidence >= 0.8))
 }
 
 /// Check if a line looks like it could be part of a table
@@ -784,6 +786,8 @@ mod tests {
 
     #[test]
     fn a_heading_line_is_not_a_table_row() {
+        let text = "[80]   Center for Education\n2022.   Scaling laws\n";
+        assert!(tables_in(text).is_empty());
         let text = "North   140   150\nSouth   190   200\n\n2.1  Notes on the data\n";
         let tables = tables_in(text);
         assert_eq!(tables.len(), 1);
