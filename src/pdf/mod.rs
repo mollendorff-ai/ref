@@ -25,7 +25,7 @@ use fields::{
     extract_author, extract_code, extract_date, extract_doi, extract_links, extract_title,
 };
 use layout::{extract_layout_text, Layout};
-use sections::{parse_sections, PDF_MAX_SECTIONS, PDF_SECTION_CHARS};
+use sections::{parse_sections, PDF_MAX_SECTIONS};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tables::detect_tables;
@@ -263,7 +263,9 @@ fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
 
     let tables = detect_tables(&text, &lines);
 
-    let sections = parse_sections(&text);
+    let mut sections = parse_sections(&text, &lines);
+    let truncated = sections.len() > PDF_MAX_SECTIONS;
+    sections.truncate(PDF_MAX_SECTIONS);
 
     let links = extract_links(&text);
 
@@ -279,11 +281,10 @@ fn extract_pdf_bytes(bytes: &[u8], file_url: String, name: &Path) -> PdfPage {
         .map(|s| s.content.chars().count() + s.heading.chars().count())
         .sum();
 
-    let truncated = sections.len() == PDF_MAX_SECTIONS || sections.iter().any(|s| s.truncated);
     let mut alerts = Vec::new();
     if truncated {
         alerts.push(format!(
-            "Content truncated: PDF sections are limited to {PDF_SECTION_CHARS} characters and {PDF_MAX_SECTIONS} sections"
+            "Content truncated: a PDF is limited to {PDF_MAX_SECTIONS} sections"
         ));
     }
     let numbers = (1..).zip(&tables).filter(|(_, table)| table.guessed);
@@ -481,17 +482,36 @@ mod tests {
     }
 
     #[test]
-    fn a_long_section_is_cut_and_the_page_says_so() {
+    fn a_long_section_goes_on_in_the_next_and_nothing_is_cut() {
         let long = "word ".repeat(2500);
         let bytes = pdf_with_lines(&["1. Introduction", &long]);
         let page = extract_pdf_bytes(&bytes, "file:///long.pdf".into(), Path::new("long.pdf"));
-        assert_eq!(page.base.status, PageStatus::Ok);
-        assert!(page.base.truncated);
-        assert!(
-            page.base.alerts[0].starts_with("Content truncated"),
-            "{:?}",
-            page.base.alerts
-        );
+        let sections = &page.base.sections;
+        let headings: Vec<&str> = sections.iter().map(|s| s.heading.as_str()).collect();
+        assert_eq!(headings, ["1. Introduction", "1. Introduction (continued)"]);
+        let words = sections.iter().map(|s| s.content.split(' ').count());
+        assert_eq!(words.sum::<usize>(), 2500);
+        assert!(!page.base.truncated && page.base.alerts.is_empty());
+    }
+
+    #[test]
+    fn a_pdf_of_more_than_100_sections_is_cut_and_says_so() {
+        let page = |count: usize| {
+            let lines = (1..=count).flat_map(|i| [(i, "Part"), (i, "text")]);
+            let place = |(at, (i, text)): (usize, (usize, &str))| {
+                let y = 2400.0 - 10.0 * f32::from(u16::try_from(at).unwrap());
+                let number = if text == "Part" { "1.1 " } else { "" };
+                (20.0, y, format!("{number}{text} {i}"))
+            };
+            let items: Vec<_> = lines.enumerate().map(place).collect();
+            let items: Vec<_> = items.iter().map(|(x, y, t)| (*x, *y, t.as_str())).collect();
+            extract_pdf_bytes(&pdf_with_text(&items), "file:///a".into(), Path::new("a")).base
+        };
+        assert!(!page(100).truncated);
+        let cut = page(101);
+        assert_eq!(cut.sections.len(), 100);
+        assert!(cut.truncated);
+        assert!(cut.alerts[0].starts_with("Content truncated"), "{cut:?}");
     }
 
     #[test]
