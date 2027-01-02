@@ -32,6 +32,9 @@ All notable changes to Möllendorff Ref.
   This holds for `ref fetch`, `ref check-links` and `ref verify-refs`.
 - `ref pdf` reads valid PDFs that it called malformed: those where a pixel of a picture looked like a drawing instruction, and those with a drawn (Type 3) font that lists no width for a character (PDF_PANICS).
   Pictures are no longer unpacked at all.
+- `ref pdf` tells columns apart that stand less than one font size from each other (PDF_TABLES): a cell such as `86.0 91.7`, and headings such as `MNLI-m QNLI MRPC`, were two or more cells read as one.
+  A small gap counts as one between columns when the other rows have it too.
+- The first row of a table in a PDF is no longer taken for its headings when it holds a measured amount such as `82.3`.
 
 ## [1.17.0] - 2026-12-31
 

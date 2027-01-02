@@ -73,6 +73,8 @@ pub(super) struct Line {
     /// Where each piece of text between two gaps of two or more spaces starts
     /// and ends
     pub(super) spans: Vec<(f64, f64)>,
+    /// Where each word starts and ends
+    pub(super) words: Vec<(f64, f64)>,
 }
 
 /// The largest text among the first lines, given where each stands: the title of a paper stands under the smaller print of its publisher. `None`
@@ -334,6 +336,10 @@ impl LayoutText {
             match self.line.spans.last_mut() {
                 Some(span) if self.spaces < 2 => span.1 = span.1.max(end),
                 _ => self.line.spans.push((x, end)),
+            }
+            match self.line.words.last_mut() {
+                Some(word) if self.spaces == 0 => word.1 = word.1.max(end),
+                _ => self.line.words.push((x, end)),
             }
             self.spaces = 0;
         }
