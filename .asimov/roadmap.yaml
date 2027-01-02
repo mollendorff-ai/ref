@@ -59,13 +59,11 @@ shipped:
   - version: "1.17.0"
     date: "2026-12-31"
     summary: "verify-refs has the status timeout, tried twice, and lists what it checked (VERIFY_REFS, ADR-011); a Wikipedia page is its article (WIKIPEDIA_CHROME); PDF tables by the place of their cells, with headings over two lines, exponents and fractions (PDF_TABLES)"
+  - version: "1.18.0"
+    date: "2027-01-02"
+    summary: "PDF tables: columns that stand close together, numbers that ran together, no more running text or leader dots as cells (PDF_TABLES); a long PDF section goes on instead of being cut, and fewer false headings (PDF_HEADINGS); more bot checks (MORE_BOT_CHECKS, ADR-010), hidden ones ignored (HIDDEN_CHECKS); short text kept by --selector (SELECTOR_EMPTY); wrong amounts in refresh-data"
 
 upcoming:
-  - summary: "Release 1.18.0: what is under Unreleased in CHANGELOG.md"
-    goal: "RELEASE_1_18"
-    deliverables:
-      - "Waits for the owner to replace the secret CRATES_IO_TOKEN: crates.io refused it for 1.17.0 (403, release run 52901432318), so 1.17.0 is on GitHub only and crates.io has 1.16.0"
-      - "Then the steps of commit e757f23, and a check of the tag, the files, the checksums and crates.io"
   # From the hands-on review of 1.13.0 (2026-12-18, Linux sandbox, public pages only), each defect reproduced on 1.13.0 before it was filed; order is priority.
   - summary: "Proxies that need a user name and a password"
     goal: "PROXY_AUTH"
@@ -82,9 +80,9 @@ upcoming:
     goal: "PDF_TABLES"
     deliverables:
       - "Done in 1.17.0, see the changelog"
-      - "Done after 1.17.0: columns 0.45 to 1 font size apart are told apart when other rows have the gap too; compared on 35 PDFs"
-      - "Done after 1.17.0: numbers run together where a font gives one width for a range of characters (BEA's GDP release), and justified text read as tables where a PDF writes a space before each small gap (17 or 18 of the 20 tables of IRS Publications 15-T and 501)"
-      - "Done after 1.17.0: dots that lead to a number are no cells (IRS Forms 1040 and W-4)"
+      - "Done in 1.18.0: columns 0.45 to 1 font size apart are told apart when other rows have the gap too; compared on 35 PDFs"
+      - "Done in 1.18.0: numbers run together where a font gives one width for a range of characters (BEA's GDP release), and justified text read as tables where a PDF writes a space before each small gap (17 or 18 of the 20 tables of IRS Publications 15-T and 501)"
+      - "Done in 1.18.0: dots that lead to a number are no cells (IRS Forms 1040 and W-4)"
       - "Left: columns less than 0.45 font sizes apart are read as one cell (arXiv 2302.13971: 'Chinchilla 70B'); an alert names the table when such a cell covers two columns"
       - "Left: a table drawn column by column has its row labels in the text, not in the table (h15.pdf)"
       - "Left: pictures with upright words in columns (arXiv 1810.04805, Figures 1 to 3) and formulas (arXiv 1412.6980) still come out as tables, and so do labels in plots (arXiv 1207.7214)"
@@ -98,7 +96,7 @@ upcoming:
   - summary: "PDF headings that are sentences, and the text that long sections lose"
     goal: "PDF_HEADINGS"
     deliverables:
-      - "Done after 1.17.0: a section over 10,000 characters goes on in the next one; footnotes in small print, 'section 9 of', '2022. However' and '158 GeV' are no headings; no letter of text lost in any of 48 PDFs, and 17 that were cut no longer are"
+      - "Done in 1.18.0: a section over 10,000 characters goes on in the next one; footnotes in small print, 'section 9 of', '2022. However' and '158 GeV' are no headings; compared on 48 PDFs: none gives less text but for spaces and seven digits in one, and 17 that were cut no longer are"
       - "Left: items of a numbered list count as headings, so IRS Publication 501, the ECB's Economic Bulletin 1/2024 and arXiv 1207.7214 pass the limit of 100 sections and lose their last pages"
   - summary: "Bot checks that ref does not know"
     goal: "MORE_BOT_CHECKS"

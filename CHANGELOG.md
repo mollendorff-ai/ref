@@ -4,6 +4,8 @@ All notable changes to Möllendorff Ref.
 
 ## [Unreleased]
 
+## [1.18.0] - 2027-01-02
+
 ### Changed
 
 - `ref verify-refs` leaves an entry as it was when the proxy failed, because that says nothing about the reference; it became `dead` (VERIFY_REFS_PROXY).
