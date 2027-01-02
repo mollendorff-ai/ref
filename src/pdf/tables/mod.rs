@@ -7,7 +7,7 @@ pub(super) use rows::find_gaps;
 
 use super::layout::Line;
 use header::{detect_header_row, two_line_header};
-use rows::{regions, Row, Run};
+use rows::{join_cells, regions, Row, Run};
 use serde::Serialize;
 
 /// A detected table from PDF text
@@ -98,6 +98,7 @@ fn tables_of(region: &[Vec<Row>], config: &TableConfig) -> Vec<Table> {
 /// Parse the rows of a region into a table, and say whether all its cells
 /// stand in the columns
 fn parse_table_region(rows: &[Row], config: &TableConfig) -> Option<(Table, bool)> {
+    let rows = &join_cells(rows)[..];
     let aligned = align(rows, config)?;
     let (headers, data_rows) = match two_line_header(rows, &aligned) {
         Some(headers) => (Some(headers), aligned.cells[2..].to_vec()),
@@ -274,6 +275,7 @@ mod tests {
                 y: f64::from(u32::try_from(i).unwrap()) * 12.0,
                 size: 10.0,
                 spans: Vec::new(),
+                words: Vec::new(),
             };
             let points = |at: usize| f64::from(u32::try_from(at).unwrap()) * 5.0;
             let mut spaces = 2;
@@ -284,7 +286,11 @@ mod tests {
                     if spaces >= 2 {
                         place.spans.push((points(at), 0.0));
                     }
+                    if spaces >= 1 {
+                        place.words.push((points(at), 0.0));
+                    }
                     place.spans.last_mut().unwrap().1 = points(at + 1);
+                    place.words.last_mut().unwrap().1 = points(at + 1);
                     spaces = 0;
                 }
             }

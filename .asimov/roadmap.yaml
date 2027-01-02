@@ -82,7 +82,8 @@ upcoming:
     goal: "PDF_TABLES"
     deliverables:
       - "Done in 1.17.0, see the changelog"
-      - "Left: columns less than one font size apart are read as one cell (arXiv 1810.04805: '86.0 91.7', and the headings 'MNLI-m QNLI MRPC'); an alert names the table when such a cell covers two columns"
+      - "Done after 1.17.0: columns 0.45 to 1 font size apart are told apart when other rows have the gap too; compared on 35 PDFs"
+      - "Left: columns less than 0.45 font sizes apart are read as one cell (arXiv 2302.13971: 'Chinchilla 70B'); an alert names the table when such a cell covers two columns"
       - "Left: a table drawn column by column has its row labels in the text, not in the table (h15.pdf)"
       - "Left: pictures with upright words in columns (arXiv 1810.04805, Figures 1 to 3) and formulas (arXiv 1412.6980) still come out as tables, and so do labels in plots (arXiv 1207.7214)"
       - "Left: an exponent inside a small fraction is not marked (arXiv 2001.08361: L^(1/α) under a bar reads L1/α)"

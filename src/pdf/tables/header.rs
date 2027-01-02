@@ -66,6 +66,12 @@ pub(super) fn detect_header_row(rows: &[Vec<String>]) -> (Option<Vec<String>>, V
     let first_row = &rows[0];
     let second_row = &rows[1];
 
+    // A heading may be a year or a count, and is no measured amount
+    let amount = |cell: &String| cell.contains('.') && cell.parse::<f64>().is_ok();
+    if first_row.iter().any(amount) {
+        return (None, rows.to_vec());
+    }
+
     let mut header_score = 0;
 
     let first_has_numbers = first_row.iter().any(|c| has_numeric_value(c));
@@ -202,7 +208,10 @@ mod tests {
     fn headings_too_close_to_be_told_apart_are_not_repeated() {
         // "MNLI QNLI" is the two headings, not one over both columns
         let text = "Tasks    MNLI QNLI\n(Acc)  (F1)\nBERT     84.4   88.4\nLTR      82.1   84.3\n";
-        let tables = detect_tables(text, &placed(text, &[0, 9]));
+        let mut lines = placed(text, &[0, 9]);
+        // (no further apart than words)
+        lines[0].words[1].1 += 2.0;
+        let tables = detect_tables(text, &lines);
         let table = &tables[0];
         assert_eq!((tables.len(), table.rows.len()), (1, 4));
         assert_eq!(table.headers, None);
@@ -238,6 +247,12 @@ mod tests {
         // Rows styled alike say nothing
         let alike = [row(&["north", "east"]), row(&["south", "west"])];
         assert_eq!(detect_header_row(&alike).0, None);
+        // A row of amounts is data, however it is written ("Human" over "#1")
+        let human = [
+            row(&["Human", "-", "82.3"]),
+            row(&["#1 Ensemble - nlnet", "-", "86.0"]),
+        ];
+        assert_eq!(detect_header_row(&human).0, None);
         // Numbers over words are not a header
         let numbers_first = [row(&["150", "140"]), row(&["North", "East"])];
         assert_eq!(detect_header_row(&numbers_first).0, None);
