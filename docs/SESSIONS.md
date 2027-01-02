@@ -24,6 +24,20 @@ A lesson that holds for every session goes here, in the pull request of the sess
 - Before pushing to a pull request's branch, check that it is still open: once it has merged, the work goes on a new branch from `main`.
 - A completed check suite is not a green one: read each check run's conclusion.
 
+## Lessons
+
+- Use the Rust version that CI uses (`cargo +1.100.1` on 2027-01-01): another version's clippy finds other things.
+- The coverage gate counts closing braces too: an `if let` that never fails leaves a line uncovered.
+- Clippy's pedantic group refuses a function of more than 100 lines, in test code too, so run clippy after the last edit, not before it.
+- The test suite takes about a minute, because one test waits 31.5 seconds for a slow page on purpose.
+- chromiumoxide gives every command 30 seconds, and its settings do not change that.
+- pdf-extract runs the pictures of a PDF as drawing instructions, hence `src/pdf/mend.rs`.
+- Before claiming that nothing got worse, run the old and the new build on the same real files or saved pages.
+  It has found faults that the tests missed.
+- Take a bot check's wording and markup from a captured page, and check which parts of it are shown: ScienceDirect hides the part that names Cloudflare.
+- Some sites answer 429 after a few requests (Wikipedia does): save a page once and serve it locally.
+- No event arrives for the release workflow: watch it with a background loop.
+
 ## Handing off
 
 - **A session clears at about 200,000 tokens of context, and never later than 300,000.**
