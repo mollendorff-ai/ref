@@ -3,7 +3,7 @@
 use super::{page_failure, Chrome, ChromeFailed, CLOSE_ACK_LIMIT};
 use anyhow::{Context, Result};
 use chromiumoxide::cdp::browser_protocol::network::{
-    Cookie, EventResponseReceived, GetCookiesParams, ResourceType,
+    Cookie, EventResponseReceived, GetCookiesParams, LoaderId, ResourceType,
 };
 use chromiumoxide::cdp::browser_protocol::page::EventLifecycleEvent;
 use chromiumoxide::cdp::browser_protocol::target::GetTargetsParams;
@@ -129,9 +129,6 @@ impl BrowserPage {
                     let document = |e: Arc<EventResponseReceived>| ready(DocumentResponse::of(&e));
                     let mut late = responses.by_ref().filter_map(document);
                     documents.extend(late.next().await);
-                    // The idle that counts is the new page's, not that of the
-                    // empty tab before it
-                    while let Some(Some(_)) = lifecycle.next().now_or_never() {}
                     Ok(())
                 }
                 other => other.map(|_| ()),
@@ -223,7 +220,8 @@ impl BrowserPage {
         // networkIdle: no network connections for 500 ms. Every end is fine:
         // idle (ideal), the events ending, or the limit (sites with analytics,
         // websockets or polling may never be idle)
-        let idle = lifecycle.any(|event| ready(event.name == "networkIdle"));
+        let mut opened = Vec::new();
+        let idle = lifecycle.any(|event| ready(is_new_page_idle(&mut opened, &event)));
         let _ = tokio::time::timeout(Duration::from_millis(NETWORK_IDLE_TIMEOUT_MS), idle).await;
     }
 
@@ -278,6 +276,17 @@ impl BrowserPage {
             .ask(self.read_deadline(), "reading the address", self.page.url());
         Ok(page_failure(address.await)?.ok().flatten())
     }
+}
+
+/// Whether `event` says that the page ref asked for is idle. Only a document
+/// that began (`init`) while ref listened counts, and `opened` keeps those: the
+/// empty page a tab starts with can go idle just before the navigation begins,
+/// and ref then read the new page before its content had loaded.
+fn is_new_page_idle(opened: &mut Vec<LoaderId>, event: &EventLifecycleEvent) -> bool {
+    if event.name == "init" {
+        opened.push(event.loader_id.clone());
+    }
+    event.name == "networkIdle" && opened.contains(&event.loader_id)
 }
 
 /// Cookies as one `Cookie` header value (`a=1; b=2`); `None` when there are none
@@ -402,6 +411,8 @@ fn describe_error(error: &str, proxy: Option<&str>, environment_credentials: boo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chromiumoxide::cdp::browser_protocol::network::MonotonicTime;
+    use chromiumoxide::cdp::browser_protocol::page::FrameId;
 
     #[test]
     fn a_failed_navigation_has_only_its_error() {
@@ -412,6 +423,25 @@ mod tests {
         assert!(PageResult::failed("PROXY_FAILED: refused".into()).proxy_failed());
         assert!(!failed.proxy_failed());
         assert!(failed.status.is_none() && failed.mime.is_none() && failed.title.is_none());
+    }
+
+    #[test]
+    fn the_idle_of_the_empty_tab_is_not_the_pages() {
+        let mut opened = Vec::new();
+        let mut ends_the_wait = |name: &str, loader: &str| {
+            let event = EventLifecycleEvent {
+                frame_id: FrameId::new("main"),
+                loader_id: LoaderId::new(loader),
+                name: name.to_string(),
+                timestamp: MonotonicTime::new(0.0),
+            };
+            is_new_page_idle(&mut opened, &event)
+        };
+        // As seen when a navigation began 484 to 496 ms after its tab opened
+        assert!(!ends_the_wait("networkIdle", "empty tab"));
+        assert!(!ends_the_wait("init", "page"));
+        assert!(!ends_the_wait("load", "page"));
+        assert!(ends_the_wait("networkIdle", "page"));
     }
 
     #[tokio::test]

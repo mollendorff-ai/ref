@@ -7,7 +7,7 @@
 #
 # How to work an item, with any agent tool: see AGENTS.md and docs/SESSIONS.md.
 
-current: PROXY_AUTH
+current: PDF_TABLES
 
 shipped:
   - version: "1.5.1"
@@ -61,10 +61,16 @@ shipped:
     summary: "verify-refs has the status timeout, tried twice, and lists what it checked (VERIFY_REFS, ADR-011); a Wikipedia page is its article (WIKIPEDIA_CHROME); PDF tables by the place of their cells, with headings over two lines, exponents and fractions (PDF_TABLES)"
 
 upcoming:
+  - summary: "Release 1.18.0: what is under Unreleased in CHANGELOG.md"
+    goal: "RELEASE_1_18"
+    deliverables:
+      - "Waits for the owner to replace the secret CRATES_IO_TOKEN: crates.io refused it for 1.17.0 (403, release run 52901432318), so 1.17.0 is on GitHub only and crates.io has 1.16.0"
+      - "Then the steps of commit e757f23, and a check of the tag, the files, the checksums and crates.io"
   # From the hands-on review of 1.13.0 (2026-12-18, Linux sandbox, public pages only), each defect reproduced on 1.13.0 before it was filed; order is priority.
   - summary: "Proxies that need a user name and a password"
     goal: "PROXY_AUTH"
     deliverables:
+      - "Waits for the owner's yes, because it handles credentials"
       - "--proxy refuses credentials (ADR-007 decision 2); supporting them needs Chrome's authentication challenge"
       - "Found: with https_proxy=http://user:pass@host:port, ref leaves the proxy to Chrome, which never sends the credentials (a test proxy saw no Proxy-Authorization on any CONNECT); the page is dead with NETWORK_ERROR: net::ERR_INVALID_AUTH_CREDENTIALS (ERR_TUNNEL_CONNECTION_FAILED on the review's proxy), with no word on credentials"
       - "Done in 1.14.1: when the proxy from the environment carries credentials, the alert says so (that ref cannot use them yet, and what to do), and a refused sign-in is PROXY_FAILED, not NETWORK_ERROR; the password is never repeated. A local 407 proxy gave ERR_INVALID_AUTH_CREDENTIALS for http and https pages alike; ERR_TUNNEL_CONNECTION_FAILED, the review's, is covered by a unit test"
@@ -106,11 +112,5 @@ upcoming:
       - "After --proxy (ADR-007, run on Linux only): on the Mac, fetch a page and a PDF through a proxy, for example ssh -D 1080 host with --proxy socks5://127.0.0.1:1080, and run ref login --proxy ... to see Chrome's sign-in window use it"
 
 backlog:
-  - summary: "Explain the failure of the fetch test that waits for content loaded after the page loads"
-    goal: "FETCH_TEST_FAILURE"
-    deliverables:
-      - "fetch::tests::content_loaded_by_fetch_after_load_is_seen failed once in CI (Unit tests (stable), 2026-11-22, https://github.com/mollendorff-ai/ref/actions/runs/45036606595, pull request #58's first run) and passed on the next runs; it never failed locally (25 of 25 runs on one CPU under load)"
-      - "Not explained: a test with a 900 ms answer ruled out the tab's first about:blank reaching networkIdle during the navigation; look for the cause only if it fails again, and write down what the failing run shows (no \"flake\")"
-      - "No failure since: every CI run of the unit tests from 2026-11-23 to 2026-12-15 passed"
   - "Export to markdown report"
   - "Image/OCR extraction from PDFs"

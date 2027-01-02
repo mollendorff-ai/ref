@@ -12,6 +12,8 @@ All notable changes to Möllendorff Ref.
 
 ### Fixed
 
+- Now and then a page was read before its content had loaded, and came back `empty` or short (FETCH_TEST_FAILURE).
+  The empty tab that Chrome opens first could go idle just as the navigation began, and ref took that for the page's own idle.
 - More bot checks are `blocked` (MORE_BOT_CHECKS): Akamai's "Access Denied", also when it comes with HTTP 200 and was `ok`, Google's check in any language, and the refusals of Expedia, ResearchGate and ScienceDirect.
 - A page that is all there, with a challenge in a box on top, is `ok`: Seeking Alpha's front page was `blocked`.
 - `--selector` on an element that has text no longer gives `empty` (SELECTOR_EMPTY): a `header`, `nav`, `footer` or `aside`, and short text or code such as `$5`, `42`, `東京` or `ls -la`.
