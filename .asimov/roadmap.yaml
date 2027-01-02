@@ -112,11 +112,5 @@ upcoming:
       - "After --proxy (ADR-007, run on Linux only): on the Mac, fetch a page and a PDF through a proxy, for example ssh -D 1080 host with --proxy socks5://127.0.0.1:1080, and run ref login --proxy ... to see Chrome's sign-in window use it"
 
 backlog:
-  - summary: "Explain the failure of the fetch test that waits for content loaded after the page loads"
-    goal: "FETCH_TEST_FAILURE"
-    deliverables:
-      - "fetch::tests::content_loaded_by_fetch_after_load_is_seen failed once in CI (Unit tests (stable), 2026-11-22, https://github.com/mollendorff-ai/ref/actions/runs/45036606595, pull request #58's first run) and passed on the next runs; it never failed locally (25 of 25 runs on one CPU under load)"
-      - "Not explained: a test with a 900 ms answer ruled out the tab's first about:blank reaching networkIdle during the navigation; look for the cause only if it fails again, and write down what the failing run shows (no \"flake\")"
-      - "No failure since: every CI run of the unit tests from 2026-11-23 to 2026-12-15 passed"
   - "Export to markdown report"
   - "Image/OCR extraction from PDFs"

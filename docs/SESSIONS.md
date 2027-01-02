@@ -36,6 +36,8 @@ A lesson that holds for every session goes here, in the pull request of the sess
   It has found faults that the tests missed.
 - Take a bot check's wording and markup from a captured page, and check which parts of it are shown: ScienceDirect hides the part that names Cloudflare.
 - Some sites answer 429 after a few requests (Wikipedia does): save a page once and serve it locally.
+- A test that fails once in CI has a cause.
+  The fetch test that failed on 2026-11-22 and 2027-01-02 showed a real fault with a window of a few milliseconds; trying many timings against a slow answer found it, and the fast local server had hidden it.
 - No event arrives for the release workflow: watch it with a background loop.
 
 ## Handing off
